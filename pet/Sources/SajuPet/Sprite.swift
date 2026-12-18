@@ -138,48 +138,59 @@ final class SpriteSheet {
         }
         return (v(h + 1 / 3), v(h), v(h - 1 / 3))
     }
-    /// 채도 ≥ minSat 인 픽셀만 색상을 바꾼다(흰자·검은 눈·회색은 그대로). 반투명 가장자리는 역곱 뒤 처리.
-    /// 1차로 주조색(채도 있는 픽셀의 색상 분포 최빈 구간 평균, 픽셀 수 가중)을 찾고, 각 픽셀은 목표 색상 + (원래 색상 − 주조색)×spread 로.
-    /// 회색 몸(채도 낮고 밝기 중간)은 목표 색상에 greySat 채도로 옅게.
+    /// 색 입히기(부드러운 가중). 주조색(채도 있는 픽셀의 색상 분포 최빈 구간 평균, 픽셀 수 가중)을 찾고,
+    /// 픽셀마다 목표색을 만든 뒤 가중치 k 로 원본과 섞는다. k = max(채도 가중 w, 회색 몸 가중 g) × 어두움 가드 × 밝음 가드.
+    /// w 는 채도 0.06→0.18 에서 0→1, g 는 「회색이고 중간 밝기」 마스크를 2px 깎은 것(눈 가장자리 같은 얇은 회색은 제외).
+    /// 어두운 픽셀(밝기 ≤0.10, 눈동자)과 밝은 픽셀(≥0.94, 흰자)은 손대지 않는다. 반투명 가장자리는 역곱 뒤 처리.
     static func tinted(_ img: CGImage, _ t: Tint) -> CGImage? {
         let w = img.width, h = img.height
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         guard let c = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var hls = [(Double, Double, Double, Double)](); hls.reserveCapacity(w * h)   // (h, l, s, weight) — 채도 낮으면 weight 0
-        var bins = [Double](repeating: 0, count: 24)
-        var i = 0
-        while i < buf.count {
-            let a = Double(buf[i + 3])
-            if a > 0 {
-                let r = min(1, Double(buf[i]) / a), g = min(1, Double(buf[i + 1]) / a), b = min(1, Double(buf[i + 2]) / a)
-                let (hh, l, s) = rgbToHls(r, g, b)
-                let wgt = s >= t.minSat ? a / 255 : 0                       // 주조색은 픽셀 수 기준(채도 가중이면 갈기·볏이 몸을 이김)
-                if wgt > 0 { bins[min(23, Int(hh * 24))] += wgt }
-                hls.append((hh, l, s, wgt > 0 ? wgt : ((l > 0.25 && l < 0.86) ? -1 : 0)))   // -1: 회색 몸(흰자·검정 아님) → 옅게 입힘
-            } else { hls.append((0, 0, 0, 0)) }
-            i += 4
-        }
+        func smooth(_ a: Double, _ b: Double, _ x: Double) -> Double { let u = min(1, max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u) }
         func wrap(_ d: Double) -> Double { var x = d.truncatingRemainder(dividingBy: 1); if x > 0.5 { x -= 1 }; if x <= -0.5 { x += 1 }; return x }
+        var H = [Double](repeating: 0, count: w * h), L = H, S = H
+        var grey = [UInt8](repeating: 0, count: w * h)
+        var bins = [Double](repeating: 0, count: 24)
+        for n in 0..<(w * h) {
+            let i = n * 4; let a = Double(buf[i + 3])
+            if a == 0 { continue }
+            let r = min(1, Double(buf[i]) / a), g = min(1, Double(buf[i + 1]) / a), b = min(1, Double(buf[i + 2]) / a)
+            let (hh, l, s) = rgbToHls(r, g, b); H[n] = hh; L[n] = l; S[n] = s
+            if s >= t.minSat { bins[min(23, Int(hh * 24))] += a / 255 }
+            if s < t.minSat && l > 0.25 && l < 0.86 { grey[n] = 1 }
+        }
         var dom = 0.0
         if let k = bins.indices.max(by: { bins[$0] < bins[$1] }), bins[k] > 0 {
             let center = (Double(k) + 0.5) / 24
             var sx = 0.0, sy = 0.0
-            for (hh, _, _, wgt) in hls where wgt > 0 && abs(wrap(hh - center)) <= 1.0 / 24 { sx += wgt * cos(hh * 2 * .pi); sy += wgt * sin(hh * 2 * .pi) }
+            for n in 0..<(w * h) where S[n] >= t.minSat && buf[n * 4 + 3] > 0 && abs(wrap(H[n] - center)) <= 1.0 / 24 {
+                sx += cos(H[n] * 2 * .pi); sy += sin(H[n] * 2 * .pi)
+            }
             dom = atan2(sy, sx) / (2 * .pi); if dom < 0 { dom += 1 }
         }
-        i = 0; var n = 0
-        while i < buf.count {
-            let (hh, l, s, wgt) = hls[n]; n += 1
-            if wgt != 0 {
-                let a = Double(buf[i + 3])
-                let h2 = wgt > 0 ? (t.hue / 360 + wrap(hh - dom) * t.spread).truncatingRemainder(dividingBy: 1) : t.hue / 360
-                let s2 = wgt > 0 ? min(1, s * t.sat) : t.greySat * t.sat
-                let (r2, g2, b2) = hlsToRgb(h2 < 0 ? h2 + 1 : h2, min(1, max(0, l + t.light)), s2)
-                buf[i] = UInt8(r2 * a + 0.5); buf[i + 1] = UInt8(g2 * a + 0.5); buf[i + 2] = UInt8(b2 * a + 0.5)
+        for n in 0..<(w * h) {
+            let i = n * 4; let a = Double(buf[i + 3])
+            if a == 0 { continue }
+            let hh = H[n], l = L[n], s = S[n]
+            let wSat = smooth(0.06, 0.18, s)
+            var g = 0.0
+            if grey[n] == 1 {   // 2px 깎기: 5×5 안이 전부 회색 몸이어야
+                let x = n % w, y = n / w; var all = true
+                outer: for dy in -2...2 { for dx in -2...2 {
+                    let xx = x + dx, yy = y + dy
+                    if xx < 0 || yy < 0 || xx >= w || yy >= h || grey[yy * w + xx] == 0 { all = false; break outer }
+                } }
+                if all { g = 1 - wSat }
             }
-            i += 4
+            let k = max(wSat, g) * smooth(0.10, 0.24, l) * (1 - smooth(0.86, 0.94, l))
+            if k <= 0.001 { continue }
+            var h2 = (t.hue / 360 + wrap(hh - dom) * t.spread * wSat).truncatingRemainder(dividingBy: 1); if h2 < 0 { h2 += 1 }
+            let s2 = max(min(1, s * t.sat) * wSat, t.greySat * t.sat * g)
+            let (r2, g2, b2) = hlsToRgb(h2, min(1, max(0, l + t.light)), s2)
+            let r0 = Double(buf[i]) / a, g0 = Double(buf[i + 1]) / a, b0 = Double(buf[i + 2]) / a
+            buf[i] = UInt8(min(255, (r0 + (r2 - r0) * k) * a + 0.5)); buf[i + 1] = UInt8(min(255, (g0 + (g2 - g0) * k) * a + 0.5)); buf[i + 2] = UInt8(min(255, (b0 + (b2 - b0) * k) * a + 0.5))
         }
         return c.makeImage()
     }

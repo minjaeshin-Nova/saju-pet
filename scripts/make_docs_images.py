@@ -3,7 +3,7 @@ docs/animals-strip.png(12종 측면 서기) · front-strip.png(12종 정면) · 
 from __future__ import annotations
 import colorsys, json, math, sys
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SPR = ROOT / "data/sprites"
@@ -18,32 +18,42 @@ def _wrap(d: float) -> float:
     return x - 1.0 if x > 0.5 else x
 
 
+def _smooth(a: float, b: float, x: float) -> float:
+    u = min(1.0, max(0.0, (x - a) / (b - a))); return u * u * (3 - 2 * u)
+
+
 def tint(im: Image.Image, element: str, T: dict) -> Image.Image:
-    """Sprite.swift tinted() 와 같은 식: 주조색 → 목표 hue, 나머지는 차이×spread. 시트 전체에 한 번 적용해 여섯 칸이 같은 색이 되게."""
+    """Sprite.swift tinted() 와 같은 식(부드러운 가중): 주조색 → 목표 hue, 나머지는 차이×spread.
+    k = max(채도 가중, 회색 몸 가중) × 어두움 가드 × 밝음 가드 로 원본과 섞는다. 회색 몸 마스크는 MinFilter(5)로 2px 깎아 얇은 회색 경계(눈)는 제외."""
     e = T["elements"][element]; min_sat = T.get("minSat", 0.12); spread = T.get("spread", 0.3); grey_sat = T.get("greySat", 0.35)
     im = im.convert("RGBA"); px = im.load(); w, h = im.size
     hls = {}; bins = [0.0] * 24
+    grey = Image.new("L", (w, h), 0); gp = grey.load()
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
             if a == 0: continue
-            hh, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
-            if s < min_sat:
-                if 0.25 < l < 0.86: hls[(x, y)] = (hh, l, s, -1)   # 회색 몸 → 옅게
-                continue
-            wgt = a / 255; bins[min(23, int(hh * 24))] += wgt; hls[(x, y)] = (hh, l, s, wgt)
-    if not any(w > 0 for *_, w in hls.values()): dom = 0.0
-    else:
-      k = max(range(24), key=lambda i: bins[i]); center = (k + 0.5) / 24
-      sx = sy = 0.0
-      for hh, _, _, wgt in hls.values():
-          if wgt > 0 and abs(_wrap(hh - center)) <= 1 / 24: sx += wgt * math.cos(hh * 2 * math.pi); sy += wgt * math.sin(hh * 2 * math.pi)
-      dom = (math.atan2(sy, sx) / (2 * math.pi)) % 1.0
-    for (x, y), (hh, l, s, wgt) in hls.items():
-        h2 = (e["hue"] / 360 + _wrap(hh - dom) * spread) % 1.0 if wgt > 0 else e["hue"] / 360
-        s2 = min(1, s * e.get("sat", 1)) if wgt > 0 else grey_sat * e.get("sat", 1)
+            hh, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255); hls[(x, y)] = (hh, l, s)
+            if s >= min_sat: bins[min(23, int(hh * 24))] += a / 255
+            elif 0.25 < l < 0.86: gp[x, y] = 255
+    eroded = grey.filter(ImageFilter.MinFilter(5)).load()
+    dom = 0.0
+    if any(bins):
+        k = max(range(24), key=lambda i: bins[i]); center = (k + 0.5) / 24
+        sx = sy = 0.0
+        for (hh, l, s) in hls.values():
+            if s >= min_sat and abs(_wrap(hh - center)) <= 1 / 24: sx += math.cos(hh * 2 * math.pi); sy += math.sin(hh * 2 * math.pi)
+        dom = (math.atan2(sy, sx) / (2 * math.pi)) % 1.0
+    for (x, y), (hh, l, s) in hls.items():
+        w_sat = _smooth(0.06, 0.18, s)
+        g = (1 - w_sat) if eroded[x, y] == 255 else 0.0
+        k = max(w_sat, g) * _smooth(0.10, 0.24, l) * (1 - _smooth(0.86, 0.94, l))
+        if k <= 0.001: continue
+        h2 = (e["hue"] / 360 + _wrap(hh - dom) * spread * w_sat) % 1.0
+        s2 = max(min(1, s * e.get("sat", 1)) * w_sat, grey_sat * e.get("sat", 1) * g)
         r2, g2, b2 = colorsys.hls_to_rgb(h2, min(1, max(0, l + e.get("light", 0))), s2)
-        px[x, y] = (int(r2 * 255 + 0.5), int(g2 * 255 + 0.5), int(b2 * 255 + 0.5), px[x, y][3])
+        r, gg, b, a = px[x, y]
+        px[x, y] = (int(r + (r2 * 255 - r) * k + 0.5), int(gg + (g2 * 255 - gg) * k + 0.5), int(b + (b2 * 255 - b) * k + 0.5), a)
     return im
 
 
