@@ -1,4 +1,4 @@
-"""생성 모델이 그린 자세 시트(흰 배경, 3열×2행: 정면 눈뜸·눈감음·웃음 / 측면 서기·왼발 앞·오른발 앞)를
+"""생성 모델이 그린 자세 시트(투명 또는 흰 배경, 3열×2행: 정면 눈뜸·눈감음·웃음 / 측면 서기·왼발 앞·오른발 앞)를
 앱용 시트(data/sprites/<동물>.png, 3열×2행, 칸 CELL×CELL, 투명 배경)로 만든다.
 흰 배경을 키잉하고, 행·열의 빈 줄로 여섯 덩어리를 찾아, 여섯 개를 같은 배율로 줄여 칸 바닥에 맞춰 놓는다.
 사용: make_pose_sheet.py <원본 폴더> [--only dragon,rat] [--cell 320]"""
@@ -14,14 +14,24 @@ WHITE = 236
 
 
 def key_white(im: Image.Image) -> Image.Image:
-    """흰 배경 → 투명. 가장자리는 흰 기운만큼 반투명으로."""
+    """배경 → 투명. 원본에 알파가 있고 모서리가 투명하면 그 알파를 그대로 쓴다(최대 알파를 255 로 정규화).
+    알파가 없을 때만 흰색을 키잉한다 — 흰자·흰 털까지 뚫리므로 바깥과 이어진 흰색만 지운다(모서리에서 채워 들어감)."""
     im = im.convert("RGBA"); px = im.load(); w, h = im.size
+    if all(px[x, y][3] == 0 for (x, y) in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))):
+        # 생성본은 몸 안쪽 알파가 255 가 아니라 240~254 로 깔려 살짝 비친다 → 240 이상은 255 로, 가장자리는 비례로
+        im.putalpha(im.getchannel("A").point(lambda v: min(255, int(v * 255 / 240 + 0.5))))
+        return im
+    from PIL import ImageDraw
+    mark = im.convert("RGB"); ImageDraw.floodfill(mark, (0, 0), (255, 0, 255), thresh=3 * (255 - WHITE))
+    mp = mark.load()
     for y in range(h):
         for x in range(w):
-            r, g, b, a = px[x, y]
-            m = min(r, g, b)
-            if m >= WHITE: px[x, y] = (r, g, b, 0)
-            elif m >= WHITE - 24: px[x, y] = (r, g, b, int(a * (WHITE - m) / 24))
+            if mp[x, y] == (255, 0, 255):
+                r, g, b, a = px[x, y]; px[x, y] = (r, g, b, 0)
+            else:   # 배경과 맞닿은 밝은 가장자리만 반투명
+                r, g, b, a = px[x, y]; m = min(r, g, b)
+                if m >= WHITE - 24 and any(0 <= x + dx < w and 0 <= y + dy < h and mp[x + dx, y + dy] == (255, 0, 255) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                    px[x, y] = (r, g, b, int(a * (255 - m) / (255 - WHITE + 24)))
     return im
 
 
