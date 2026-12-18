@@ -24,6 +24,15 @@ ILJU_RE = re.compile(r"([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午�
 KO2STEM = {v: k for k, v in STEM_KO.items()}; KO2BRANCH = {v: k for k, v in BRANCH_KO.items()}
 
 
+def answer_style() -> str:
+    """pet.json answerStyle: plain(기본, 쉬운 말) | saju(용어 사용)."""
+    try:
+        v = json.loads((DATA / "pet.json").read_text()).get("answerStyle")
+        return v if v in ("plain", "saju") else "plain"
+    except Exception:
+        return "plain"
+
+
 def log(msg: str) -> None:
     OUT.mkdir(exist_ok=True)
     with open(LOG, "a") as f:
@@ -241,7 +250,9 @@ def main() -> int:
     periods = json.load(open(DATA / "periods.json")) if (DATA / "periods.json").exists() else None
     ctx, masked_q, allowed = build_context(today, q, natal, chart, rules, periods)
     prof = profile(chart, natal)
-    system = (DATA / "ask_system_prompt.txt").read_text().format(name=prof["name"], animal_title=prof["title"], day_pillar=prof["day_pillar"])
+    style_name = answer_style()
+    style = (DATA / f"ask_style_{style_name}.txt").read_text() if (DATA / f"ask_style_{style_name}.txt").exists() else ""
+    system = (DATA / "ask_system_prompt.txt").read_text().format(name=prof["name"], animal_title=prof["title"], day_pillar=prof["day_pillar"], style=style)
     prompt_text = json.dumps({"context": ctx, "history": history, "question": masked_q}, ensure_ascii=False)
     assert_no_leak(prompt_text, natal)
     if a.dry_run:
