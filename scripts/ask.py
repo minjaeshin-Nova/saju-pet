@@ -30,8 +30,22 @@ def log(msg: str) -> None:
         f.write(dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
 
 
-def day_brief(j: dict, short: bool = False) -> dict:
+def rel_label(d: dt.date, today: dt.date) -> str:
+    """오늘·내일·모레·글피 / 이번 주·다음 주·다다음 주 N요일 / N월 N일(요일)."""
+    diff = (d - today).days
+    if 0 <= diff <= 3: return ["오늘", "내일", "모레", "글피"][diff]
+    wk = (d - dt.timedelta(days=d.weekday()) - (today - dt.timedelta(days=today.weekday()))).days // 7
+    wd = "월화수목금토일"[d.weekday()]
+    if wk == 0: return f"이번 주 {wd}요일"
+    if wk == 1: return f"다음 주 {wd}요일"
+    if wk == 2: return f"다다음 주 {wd}요일"
+    if wk == -1: return f"지난주 {wd}요일"
+    return f"{d.month}월 {d.day}일({wd})"
+
+
+def day_brief(j: dict, short: bool = False, today: dt.date | None = None) -> dict:
     b = {"date": j["date"], "wd": j["weekday"], "ganji": j["ganji"], "sipsin": j["sipsin"], "score": j["score"], "grade": j["grade"]}
+    if today: b["rel"] = rel_label(dt.date.fromisoformat(j["date"]), today)
     if short:
         b["why"] = j["reasons"][1:3]
     else:
@@ -125,8 +139,10 @@ def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict,
         k = d.isoformat()
         if k not in cache: cache[k] = evaluate(d, chart, rules, periods, natal)
         return cache[k]
-    days = [day_brief(ev(today + dt.timedelta(days=i))) for i in range(0, 8)]
-    allowed = {d["date"] for d in days}
+    days = [day_brief(ev(today + dt.timedelta(days=i)), today=today) for i in range(0, 8)]
+    outlook = [day_brief(ev(today + dt.timedelta(days=i)), short=True, today=today) for i in range(8, 31)]
+    for o in outlook: o.pop("why", None)
+    allowed = {d["date"] for d in days} | {o["date"] for o in outlook}
     partner, masked_q = partner_from_question(q, today, chart)
     ranges = []
     for r in parse_dates(masked_q, today):
@@ -135,7 +151,7 @@ def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict,
         items = []
         d = s
         while d <= e:
-            items.append(day_brief(ev(d), short=(e - s).days > 3)); allowed.add(d.isoformat()); d += dt.timedelta(days=1)
+            items.append(day_brief(ev(d), short=(e - s).days > 3, today=today)); allowed.add(d.isoformat()); d += dt.timedelta(days=1)
         entry = {"label": r["label"], "start": r["start"], "end": r["end"], "days": items}
         if len(items) > 3:
             entry["best"] = [x["date"] for x in sorted(items, key=lambda x: -x["score"])[:3]]
@@ -150,11 +166,16 @@ def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict,
             text = {k: cur.get(k) for k in ("headline", "one_liner", "good", "caution", "time_tip")}
     except Exception:
         pass
+    mon = today - dt.timedelta(days=today.weekday())
     context = {
-        "today": today.isoformat(), "natal": natal_summary,
+        "today": today.isoformat(), "today_weekday": "월화수목금토일"[today.weekday()],
+        "calendar": {"this_week": f"{mon.isoformat()}~{(mon + dt.timedelta(days=6)).isoformat()}",
+                     "next_week": f"{(mon + dt.timedelta(days=7)).isoformat()}~{(mon + dt.timedelta(days=13)).isoformat()}",
+                     "outlook_until": (today + dt.timedelta(days=30)).isoformat()},
+        "natal": natal_summary,
         "today_text": text, "today_hours": [{"range": f"{h['from']}~{h['to']}", "grade": h["grade"]} for h in t0["hours"] if h["grade"] != "neutral"],
         "layers": {k: {"ganji": v["ganji"], "grade": v["grade"], "reasons": v["reasons"][:2]} for k, v in t0["layers"].items()},
-        "days": days, "ranges": ranges,
+        "days": days, "outlook": outlook, "ranges": ranges,
         "month": m and {"title": m["title"], "pillars": m["pillars"], "body": m["body"]},
         "year": y and {"title": y["title"], "pillars": y["pillars"], "body": y["body"]},
         "next_jie": ctx.get("next_jie"), "feedback_due": ctx.get("feedback_due"),

@@ -30,7 +30,17 @@ def _upcoming(y: int, m: int, d: int, today: dt.date, explicit_year: bool) -> dt
     return date
 
 
-def parse(text: str, today: dt.date) -> list[dict]:
+DATE_TOKEN = r"(?:\d{4}[-./년]\s*\d{1,2}[-./월]\s*\d{1,2}일?|\d{1,2}\s*[/월]\s*\d{1,2}일?|\d{1,2}일|오늘|내일|모레|글피|(?:이번|다음|다다음)\s*주(?:\s*[월화수목금토일]요일)?|[월화수목금토일]요일)"
+AFTER_DAYS = 21
+
+
+def _single(text: str, today: dt.date) -> dt.date | None:
+    """날짜 토큰 하나 → 날짜(기간이면 시작일)."""
+    r = parse(text, today, _no_connectors=True)
+    return dt.date.fromisoformat(r[0]["start"]) if r else None
+
+
+def parse(text: str, today: dt.date, _no_connectors: bool = False) -> list[dict]:
     out: list[dict] = []
     seen: set[tuple] = set()
 
@@ -42,6 +52,23 @@ def parse(text: str, today: dt.date) -> list[dict]:
         seen.add(key); out.append({"label": label, "start": start.isoformat(), "end": end.isoformat()})
 
     t = text
+    # 기간 연결어(먼저 잡고, 잡힌 토큰은 지워서 단일 날짜로 중복 등록되지 않게)
+    if not _no_connectors:
+        for m in re.finditer(DATE_TOKEN + r"\s*(?:부터|에서)\s*" + DATE_TOKEN + r"\s*까지|" + DATE_TOKEN + r"\s*[~\-–]\s*" + DATE_TOKEN, t):
+            toks = re.findall(DATE_TOKEN, m[0])
+            if len(toks) >= 2:
+                a, b = _single(toks[0], today), _single(toks[1], today)
+                if a and b and b >= a: add(m[0].strip(), a, b); t = t.replace(m[0], " ")
+        for m in re.finditer(DATE_TOKEN + r"\s*(?:이후|부터|이후로|이후에|이후엔|이후는|넘어서|지나서)", t):
+            a = _single(re.findall(DATE_TOKEN, m[0])[0], today)
+            if a: add(m[0].strip(), a, a + dt.timedelta(days=AFTER_DAYS)); t = t.replace(m[0], " ")
+        for m in re.finditer(DATE_TOKEN + r"\s*까지", t):
+            b = _single(re.findall(DATE_TOKEN, m[0])[0], today)
+            if b and b >= today: add(m[0].strip(), today, b); t = t.replace(m[0], " ")
+        for m in re.finditer(r"앞으로\s*(\d{1,2})\s*(일|주)", t):
+            n = int(m[1]) * (7 if m[2] == "주" else 1); add(m[0], today, today + dt.timedelta(days=n))
+        if re.search(r"올해\s*남은|남은\s*올해|올해\s*중|올해\s*안|연말|올해\s*말|이번\s*해", t):
+            add("올해 남은 기간", today, dt.date(today.year, 12, 31))
     # 절대 날짜
     for m in re.finditer(r"(\d{4})[-./년]\s*(\d{1,2})[-./월]\s*(\d{1,2})일?", t):
         d = _upcoming(int(m[1]), int(m[2]), int(m[3]), today, True)
@@ -96,8 +123,7 @@ def parse(text: str, today: dt.date) -> list[dict]:
         elif part == "중순": s, e = s + dt.timedelta(days=10), s + dt.timedelta(days=19)
         elif part == "말": s = e - dt.timedelta(days=9)
         add(m[0].strip(), max(s, today) if (y, mo) == (today.year, today.month) else s, e)
-    if re.search(r"연말|올해\s*말|올해\s*안", t):
-        add("연말까지", today, dt.date(today.year, 12, 31))
+    pass
     if re.search(r"내년\s*초", t):
         add("내년 초", dt.date(today.year + 1, 1, 1), dt.date(today.year + 1, 1, 31))
     return out
