@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     var state = PetState()
     var sheet: SpriteSheet!
     var motion = Motion()
+    var social = SocialState()
     var window: PetWindow!
     var view: PetView!
     var walker: Walker!
@@ -127,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         }
     }
 
-    func applicationWillTerminate(_ n: Notification) { saveState(); Log.write("stop") }
+    func applicationWillTerminate(_ n: Notification) { saveState(); social.presence.remove(); Log.write("stop") }
 
     // ── 창·화면 ────────────────────────────────────────
     func setupWindow() {
@@ -171,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
             if o.x >= r.upperBound { o.x = r.upperBound; walker.turnAround() }
             window.setFrameOrigin(o)
         }
+        socialTick()
         if sheet.smooth {
             let (d, blink, p) = motion.update(dt: dt, state: walker.state, dir: walker.dir)
             view.show((blink && d == .down) ? (sheet.blink ?? sheet.frame(d, walker.col)) : sheet.frame(d, walker.col)); view.apply(p)

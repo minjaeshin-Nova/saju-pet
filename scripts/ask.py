@@ -134,7 +134,30 @@ def year_context(year: int, chart: dict, rules: dict) -> dict:
 
 
 # ── 상대(궁합) ───────────────────────────────────────────
-def partner_from_question(q: str, today: dt.date, my_chart: dict) -> tuple[dict | None, str]:
+PRESENCE = Path.home() / "Library/Application Support/saju-pet/presence"
+
+
+def neighbors(my_chart: dict, my_name: str) -> list[dict]:
+    """같은 맥에서 지금 떠 있는 다른 펫(이름·일주·나와의 관계). 앱이 쓰는 존재 파일을 읽는다. 나 자신(이름·일주 같음)과 5초 넘게 조용한 파일은 뺀다."""
+    out = []
+    my = my_chart["pillars"]["day"]
+    try:
+        for f in sorted(PRESENCE.glob("*.json")):
+            try: j = json.loads(f.read_text())
+            except Exception: continue
+            if time.time() - float(j.get("t", 0)) > 5: continue
+            if j.get("name") == my_name and j.get("day_pillar") == my: continue
+            their = j.get("day_pillar") or ""
+            if len(their) != 2: continue
+            out.append({"name": j.get("name"), "animal_ko": j.get("animal_ko"), "their_day_pillar": their, "their_day_pillar_ko": ganji_ko(their),
+                        "their_stem_from_my_view": sipsin(my[0], their[0]),
+                        "day_branch_relations": [r["kind"] for r in branch_relations(their[1], {"day": my})]})
+    except Exception:
+        pass
+    return out[:6]
+
+
+def partner_from_question(q: str, today: dt.date, my_chart: dict, nbrs: list[dict] | None = None) -> tuple[dict | None, str]:
     """질문에서 남의 생년월일(시) 또는 일주를 찾아 간단 궁합 맥락을 만들고, 가린 질문을 돌려준다."""
     masked = q
     m = BIRTH_RE.search(q)
@@ -157,6 +180,11 @@ def partner_from_question(q: str, today: dt.date, my_chart: dict) -> tuple[dict 
             gj = m2[1] or (KO2STEM[m2[2][0]] + KO2BRANCH[m2[2][1]])
             if gj != my_chart["pillars"]["day"] or "상대" in q or "그 사람" in q:
                 pillars = {"day": gj}; label = "질문 속 일주"
+    if pillars is None and nbrs:   # 옆 펫 이름으로 물으면 그 펫의 일주
+        for n in nbrs:
+            nm = (n.get("name") or "").strip()
+            if len(nm) >= 2 and nm in q:
+                pillars = {"day": n["their_day_pillar"]}; label = f"같은 화면의 펫 {nm}"; break
     if not pillars:
         return None, masked
     my = my_chart["pillars"]["day"]; their = pillars["day"]
@@ -195,7 +223,8 @@ def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict,
     outlook = [day_brief(ev(today + dt.timedelta(days=i)), short=True, today=today) for i in range(8, 31)]
     for o in outlook: o.pop("why", None)
     allowed = {d["date"] for d in days} | {o["date"] for o in outlook}
-    partner, masked_q = partner_from_question(q, today, chart)
+    nbrs = neighbors(chart, prof["name"])
+    partner, masked_q = partner_from_question(q, today, chart, nbrs)
     ranges = []
     for r in parse_dates(masked_q, today):
         s, e = dt.date.fromisoformat(r["start"]), dt.date.fromisoformat(r["end"])
@@ -233,6 +262,7 @@ def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict,
         "next_jie": ctx.get("next_jie"), "feedback_due": ctx.get("feedback_due"),
         "notes": [n["text"] for n in load_notes()],
         "partner": partner,
+        "neighbors": nbrs,
         "years": [year_context(y, chart, rules) for y in year_targets(masked_q, today)],
     }
     return context, masked_q, allowed

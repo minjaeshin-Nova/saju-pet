@@ -144,10 +144,12 @@ final class Walker {
     func endBubblePose() { if state == .reading || state == .talking { startIdle() } }
     func setPaused(_ on: Bool) { if on { state = .paused; col = 1; dir = .down } else if state == .paused { startIdle() } }
     func startIdle() { state = .idle; dir = .down; col = 1; remaining = rand(config.idleSec) }
-    func startWalk(_ d: Direction? = nil) {
-        state = .walk; dir = d ?? (Bool.random() ? .left : .right); remaining = rand(config.walkSec); walkIdx = 0; frameAcc = 0; col = walkCycle[0]
+    func startWalk(_ d: Direction? = nil, seconds: Double? = nil) {
+        state = .walk; dir = d ?? (Bool.random() ? .left : .right); remaining = seconds ?? rand(config.walkSec); walkIdx = 0; frameAcc = 0; col = walkCycle[0]
     }
     func turnAround() { dir = (dir == .left) ? .right : .left }
+    /// 서 있는 채로 바라보는 방향만 바꾼다(펫끼리 마주 보기)
+    func face(_ d: Direction) { dir = d }
 
     /// 반환: x 이동량(pt). frame은 dir/col로 읽는다.
     func update(dt: Double) -> Double {
