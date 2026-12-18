@@ -139,6 +139,11 @@ extension AppDelegate {
         let speaker = getpid() < p.pid
         let text = speaker ? PillarRelation.greeting(kind, name: p.name) : PillarRelation.reply(name: p.name)
         Log.write("social: 인사 \(p.name)(\(p.day_pillar)) 관계=\(PillarRelation.kindKo[kind] ?? kind) 말=\(speaker ? "관계" : "답")")
+        if speaker, !cardShowing {   // 효과는 둘 중 한쪽(pid 작은 쪽)만 띄운다
+            let myCX = window.frame.minX + petSize.width / 2, peerCX = CGFloat(p.x + p.w / 2)
+            Effects.show(kind: kind, centerX: (myCX + peerCX) / 2, baseY: window.frame.minY + petSize.height * 0.55)
+            Log.write("effect: \(kind) x=\(Int((myCX + peerCX) / 2))")
+        }
         let muted = (state.muteUntil ?? .distantPast) > Date()
         guard !config.isQuiet(), !muted, !cardShowing, !bubble.isShowing else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + (speaker ? 0.3 : 1.8)) { [weak self] in
