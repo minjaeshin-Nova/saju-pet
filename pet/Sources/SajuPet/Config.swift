@@ -133,6 +133,7 @@ struct PetState: Codable {
     var lastSide: String? = nil
     var lastBubbleAt: Date? = nil
     var speak: Bool? = nil         // 소리로 말하기(메뉴 토글)
+    var hidden: Bool? = nil        // 펫 숨김(메뉴바에서 다시 보이기)
 
     static func load() -> PetState {
         guard let d = FileManager.default.contents(atPath: Paths.state),

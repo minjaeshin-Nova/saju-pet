@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         window.contentView = view
         view.setSmooth(sheet.smooth); view.show(sheet.frame(.down, 1))
         placeInitial()
-        window.orderFrontRegardless()
+        if isHidden { walker.setPaused(true); Log.write("hidden: 숨김 상태로 시작(메뉴바 → 펫 보이기)") } else { window.orderFrontRegardless() }
     }
     func targetScreen() -> NSScreen {
         if let i = Int(config.screen), i < NSScreen.screens.count { return NSScreen.screens[i] }
@@ -215,13 +215,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         }
     }
     func updateStatusTitle() {
-        statusItem.button?.title = store.today?.statusTitle ?? "○ 일진"
+        statusItem.button?.title = (store.today?.statusTitle ?? "○ 일진") + (isHidden ? " 숨김" : "")
         statusItem.button?.toolTip = store.today?.headline ?? "오늘 일진을 아직 못 읽음"
     }
 
     // ── 말풍선 스케줄 ─────────────────────────────────
     func onSchedule() {
         guard !cardShowing, !bubble.isShowing, let f = store.today else { return }
+        if isHidden { return }
         if let m = state.muteUntil, m > Date() { return }
         if config.isQuiet() { return }
         // 시진이 바뀌면 좋음·주의 시간대만 한 줄
@@ -245,7 +246,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         speakIfOn(line)
         state.lastSide = side; state.lastBubbleAt = Date(); saveState()
     }
+    var isHidden: Bool { state.hidden ?? false }
+    /// 숨기기/보이기. 숨기면 말풍선·입력창을 닫고 걷기도 멈춘다. 메뉴바 제목에 「숨김」이 붙는다.
+    func setHidden(_ on: Bool) {
+        state.hidden = on ? true : nil; saveState()
+        if on { bubble.dismiss(); if askPanel.isShowing { askPanel.dismiss() }; walker.setPaused(true); window.orderOut(nil) }
+        else { window.orderFrontRegardless(); walker.setPaused(false) }
+        updateStatusTitle(); Log.write("hidden: \(on)")
+    }
+    func revealIfHidden() { if isHidden { setHidden(false) } }
     func showOneLiner(_ text: String, seconds: Double? = nil) {
+        revealIfHidden()
         let a = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
         bubble.present(a, over: window, maxWidth: config.bubbleMaxWidth, tailUp: config.anchor == "top", seconds: seconds ?? config.oneLinerSec)
     }
@@ -261,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         state.lastSide = side; saveState()
     }
     func showCard(preview: Bool, manual: Bool) {
+        revealIfHidden()
         let f = preview ? store.tomorrow : store.today
         let text: NSAttributedString
         if let f = f { text = f.cardText(preview: preview) }
@@ -274,6 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
 
     // ── 말 걸기 ───────────────────────────────────────
     func openAsk() {
+        revealIfHidden()
         bubble.dismiss(); speaker.stop()
         walker.setPaused(true)
         askPanel.present(over: window, tailUp: config.anchor == "top", width: min(config.askMaxWidth, 360))
@@ -364,6 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         m.addItem(.separator())
         let muted = (state.muteUntil ?? .distantPast) > Date()
         _ = add(muted ? "조용히 해제" : "1시간 조용히", #selector(actMute))
+        _ = add(isHidden ? "펫 보이기" : "펫 숨기기(메뉴바에서 다시 보이기)", #selector(actHide), "h")
         _ = add("엔진 지금 실행(Claude)", #selector(actEngine), enabled: !engine.running)
         _ = add("일진 다시 읽기", #selector(actReload))
         m.addItem(.separator())
@@ -401,6 +415,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         if (state.muteUntil ?? .distantPast) > Date() { state.muteUntil = nil } else { state.muteUntil = Date().addingTimeInterval(3600); bubble.dismiss() }
         saveState()
     }
+    @objc func actHide() { setHidden(!isHidden) }
     @objc func actEngine() { engine.run(manual: true, extra: ["--force"]) ; showOneLiner("엔진 실행 중… 잠시 뒤 갱신") }
     @objc func actReload() { store.reload(); updateStatusTitle() }
     @objc func actOpenConfig() {
