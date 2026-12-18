@@ -115,6 +115,20 @@ extension AppDelegate {
             }
         }
     }
+    /// 메뉴 「다른 펫에게 가기」: 가장 가까운 펫에게 걸어가 인사(쿨다운 무시). 숨김·카드 중이면 먼저 푼다.
+    func visitPeer() {
+        revealIfHidden(); bubble.dismiss()
+        let now = Date().timeIntervalSince1970
+        let myX = Double(window.frame.minX), w = Double(petSize.width)
+        guard let p = social.presence.read(now: now).filter({ $0.state != "paused" }).min(by: { abs(($0.x + $0.w / 2) - (myX + w / 2)) < abs(($1.x + $1.w / 2) - (myX + w / 2)) }) else {
+            showOneLiner("지금 다른 펫이 안 보여", seconds: 4); return
+        }
+        social.cooldown[p.pid] = 0
+        let d = (p.x + p.w / 2) - (myX + w / 2)
+        if abs(d) <= (w + p.w) / 2 * 1.05 { greet(p, dx: d, now: now); return }
+        walker.setPaused(false); walker.startWalk(d > 0 ? .right : .left, seconds: 40); social.phase = .visiting(pid: p.pid, until: now + 40)
+        Log.write("social: 메뉴로 \(p.name)에게 감")
+    }
     /// 마주 보고 멈춘 뒤, pid 가 작은 쪽이 관계 한마디, 큰 쪽이 짧은 답. 4초 뒤 서로 반대쪽으로 간다.
     func greet(_ p: Peer, dx: Double, now: Double) {
         social.cooldown[p.pid] = now + 180

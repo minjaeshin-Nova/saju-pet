@@ -331,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     func petRightClicked(at p: NSPoint) { let m = buildMenu(); m.popUp(positioning: nil, at: p, in: view) }
     func petDragBegan() { bubble.dismiss(); walker.setPaused(true) }
     func petDragEnded() {
+        social.cooldown.removeAll()   // 옆에 끌어다 놓으면 바로 인사
         var o = window.frame.origin
         let r = walkRange(); o.x = min(max(o.x, r.lowerBound), r.upperBound)
         if let y = anchoredY() { o.y = y }
@@ -369,6 +370,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         _ = add("말 걸기… (⌥클릭·더블클릭)", #selector(actAsk), "a", enabled: !asker.running)
         _ = add("한마디 해줘", #selector(actSay))
         _ = add("내년 운세 물어보기", #selector(actNextYear), enabled: !asker.running)
+        let peers = social.presence.peers
+        if !peers.isEmpty { _ = add(peers.count == 1 ? "\(peers[0].name)에게 가기" : "다른 펫에게 가기(\(peers.count)마리)", #selector(actVisit)) }
         let sp = add(speakOn ? "소리로 말하기 끄기" : "소리로 말하기 켜기(\(config.speakVoice))", #selector(actSpeak)); sp.state = speakOn ? .on : .off
         m.addItem(.separator())
         let fb = NSMenuItem(title: "오늘 체감 기록(−5~+5)", action: nil, keyEquivalent: "")
@@ -419,6 +422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         saveState()
     }
     @objc func actHide() { setHidden(!isHidden) }
+    @objc func actVisit() { visitPeer() }
     @objc func actEngine() { engine.run(manual: true, extra: ["--force"]) ; showOneLiner("엔진 실행 중… 잠시 뒤 갱신") }
     @objc func actReload() { store.reload(); updateStatusTitle() }
     @objc func actOpenConfig() {
