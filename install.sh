@@ -19,7 +19,19 @@ for c in python3.13 python3.12 python3.11 python3.10 python3; do
 done
 [ -n "$PY" ] || fail "Python 3.10 이상이 필요합니다 (brew install python)."
 CLAUDE="$HOME/.local/bin/claude"; command -v claude >/dev/null && CLAUDE="$(command -v claude)"
-if [ -x "$CLAUDE" ]; then say "   Claude Code: $CLAUDE"; else say "   Claude Code 가 없습니다. 문장은 템플릿으로만 나옵니다(설치·로그인 뒤 다시 실행하면 Claude 문장)."; fi
+if [ -x "$CLAUDE" ]; then
+  say "   Claude Code: $CLAUDE"
+  python3 - "$ROOT/data/pet.json" "$CLAUDE" <<'PY'   # 엔진은 launchd(PATH 최소)에서 돌아 경로를 pet.json 에 적어 둔다
+import json, sys
+p, c = sys.argv[1], sys.argv[2]
+try:
+    j = json.load(open(p))
+    if not j.get("claudePath"):
+        j["claudePath"] = c; json.dump(j, open(p, "w"), ensure_ascii=False, indent=2); open(p, "a").write("\n")
+except Exception as e:
+    print("   pet.json claudePath 기록 실패:", e)
+PY
+else say "   Claude Code 가 없습니다. 문장은 템플릿으로만 나옵니다(설치·로그인 뒤 ./install.sh 를 다시 실행하면 Claude 문장)."; fi
 
 say "2/5 Python venv ($PY)"
 [ -x "$ROOT/.venv/bin/python" ] || "$PY" -m venv "$ROOT/.venv"

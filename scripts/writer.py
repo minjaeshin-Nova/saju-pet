@@ -1,11 +1,31 @@
 """문장 생성: claude -p(구조화 출력) → 실패 시 templates.json. 프롬프트엔 화이트리스트 필드만 나간다."""
 from __future__ import annotations
-import json, os, re, subprocess, time
+import json, os, re, shutil, subprocess, time
 from pathlib import Path
 from manseryeok import ELEM_KO
 
 ROOT = Path(__file__).resolve().parent.parent
-CLAUDE = os.path.expanduser("~/.local/bin/claude")
+def find_claude() -> str:
+    """claude 실행 파일. 순서: data/pet.json claudePath → 환경변수 SAJU_CLAUDE → PATH → 흔한 설치 위치.
+    launchd 에서 도는 엔진은 PATH 가 최소라 홈브루·npm 위치를 직접 본다. 못 찾으면 ""(템플릿 문장)."""
+    cands = []
+    try:
+        cp = json.loads((ROOT / "data/pet.json").read_text()).get("claudePath")
+        if cp: cands.append(os.path.expanduser(cp))
+    except Exception:
+        pass
+    if os.environ.get("SAJU_CLAUDE"): cands.append(os.path.expanduser(os.environ["SAJU_CLAUDE"]))
+    w = shutil.which("claude")
+    if w: cands.append(w)
+    cands += [os.path.expanduser(c) for c in ("~/.local/bin/claude", "~/.claude/local/claude", "/opt/homebrew/bin/claude",
+                                               "/usr/local/bin/claude", "~/.npm-global/bin/claude", "~/.volta/bin/claude", "~/.bun/bin/claude")]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
+    return ""
+
+
+CLAUDE = find_claude()
+NO_CLAUDE = "claude 없음: Claude Code 를 설치·로그인하거나 data/pet.json 의 claudePath 에 경로를 적어 줘"
 PROMPT_FIELDS = ["date", "weekday", "ganji", "ganji_ko", "sipsin", "twelve_stage", "score", "grade", "reasons", "hints", "categories",
                  "best_hours", "worst_hours"]
 MODEL = os.environ.get("SAJU_MODEL", "claude-sonnet-5-5")
@@ -44,6 +64,8 @@ def call_claude(prompt: dict, timeout: int = 120) -> tuple[dict | None, dict]:
            "--setting-sources", "", "--no-session-persistence", "--permission-mode", "dontAsk", "--max-budget-usd", "0.20"]
     t0 = time.time()
     meta = {"model": MODEL}
+    if not CLAUDE:
+        meta["error"] = NO_CLAUDE; return None, meta
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT / "out"))
         meta["duration_s"] = round(time.time() - t0, 1)

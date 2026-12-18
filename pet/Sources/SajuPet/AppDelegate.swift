@@ -299,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
             guard let s = self else { return }
             guard let a = ans else {
                 Log.write("ask: 실패 \(err ?? "?")"); s.walker.endBubblePose()
-                s.showOneLiner("지금은 답을 못 만들었어. 로그를 봐 줘.")
+                s.showOneLiner("답을 못 만들었어: \((err ?? "?").prefix(120)). 로그: out/ask.log · out/pet.log", seconds: 20)
                 if snapshotAndExit { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { s.snapshot(); exit(1) } }
                 return
             }
@@ -437,7 +437,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     func writeDefaultConfig() {
         let s = """
         {
-          "_doc": "펫 설정. 빈 항목은 기본값. character: auto(일주 동물+일간 오행 색) | dragon 등 동물 이름(원래 색) | pixel-agent. size: 펫 높이(pt).",
+          "_doc": "펫 설정. 빈 항목은 기본값. character: auto(일주 동물+일간 오행 색) | dragon 등 동물 이름(원래 색) | pixel-agent. size: 펫 높이(pt). claudePath: Claude Code 경로(비우면 자동 탐색).",
+          "claudePath": null,
           "character": "auto",
           "spriteRoot": null,
           "outfit": {"body": "flat", "eyes": "plain", "eyeRows": "bottom", "hair": "short", "top": "tshirt", "pants": "jeans", "shoes": "sneakers", "full": null, "jacket": null, "hat": null, "palettes": {}},

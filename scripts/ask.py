@@ -12,7 +12,7 @@ from manseryeok import (natal_chart, current_dayun, ganji_ko, ELEM_KO, STEMS, BR
 from relations import branch_relations
 from daily_rules import evaluate, score_ganji, grade_of
 from dates_ko import parse as parse_dates
-from writer import assert_no_leak, CLAUDE, MODEL
+from writer import assert_no_leak, CLAUDE, MODEL, NO_CLAUDE
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "out"; DATA = ROOT / "data"
@@ -244,6 +244,8 @@ def call(question: str, history: list, context: dict, system: str, allowed: set[
     payload = {"context": context, "history": history[-HISTORY_KEEP:], "question": question}
     base = "다음 입력을 근거로 질문에 JSON으로 답해라.\n" + json.dumps(payload, ensure_ascii=False)
     t0 = time.time(); meta = {"model": MODEL, "attempts": 0}
+    if not CLAUDE:
+        meta["error"] = NO_CLAUDE; return None, meta
     extra = ""
     for attempt in range(2):
         meta["attempts"] = attempt + 1
@@ -288,6 +290,10 @@ def main() -> int:
     if loc:
         log(f"q={q!r} a={loc['answer']!r} source=local"); print(json.dumps(loc, ensure_ascii=False)); return 0
     today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
+    if not (DATA / "natal.json").exists():
+        out = {"answer": "아직 원국 설정이 안 돼서 기본 모습(용)이야. 펫을 우클릭해서 「원국 설정…」에 생년월일시를 넣어 주면 내 동물로 바뀌고 제대로 답할 수 있어.",
+               "mood": "neutral", "source": "local"}
+        log(f"q={q!r} a=(natal 없음) source=local"); print(json.dumps(out, ensure_ascii=False)); return 0
     natal = json.load(open(DATA / "natal.json"))
     chart = natal_chart(natal)
     rules = json.load(open(DATA / "rules.json"))
@@ -306,8 +312,15 @@ def main() -> int:
         out = {"answer": so["answer"], "mood": so["mood"], "source": "claude", "model": meta["model"], "cost_usd": meta.get("cost_usd")}
     else:
         t = ctx["days"][0]
-        out = {"answer": f"지금은 답을 못 만들었어({meta.get('error')}). 오늘은 {ganji_ko(t['ganji'])}일 {t['sipsin']}, {'좋은' if t['grade']=='good' else '주의할' if t['grade']=='caution' else '보통'} 날이야.",
-               "mood": "neutral", "source": "template", "error": meta.get("error")}
+        today_line = f"오늘은 {ganji_ko(t['ganji'])}일 {t['sipsin']}, {'좋은' if t['grade']=='good' else '주의할' if t['grade']=='caution' else '보통'} 날이야."
+        err = str(meta.get("error") or "")
+        if err.startswith("claude 없음"):
+            head = "Claude Code 를 못 찾아서 제대로 답을 못 해. 설치하고 로그인하면 돼(설치 위치가 다르면 data/pet.json 의 claudePath 에 경로). "
+        elif "login" in err.lower() or "auth" in err.lower() or "api key" in err.lower():
+            head = "Claude Code 로그인이 안 돼 있어서 답을 못 해. 터미널에서 claude 를 한 번 실행해 로그인해 줘. "
+        else:
+            head = f"지금은 답을 못 만들었어({err[:80]}). "
+        out = {"answer": head + today_line, "mood": "neutral", "source": "template", "error": err}
     out["question_masked"] = masked_q
     assert_no_leak(json.dumps(out, ensure_ascii=False), natal)
     log(f"q={masked_q!r} a={out['answer']!r} mood={out['mood']} source={out['source']} cost={out.get('cost_usd')} took={meta.get('duration_s')}s "

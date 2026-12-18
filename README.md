@@ -69,6 +69,7 @@ git clone https://github.com/minjaeshin-Nova/saju-pet.git ~/saju-pet && cd ~/saj
 | `askAnswerSec`, `askMaxWidth` | 답 말풍선 유지 시간·폭 |
 | `speakVoice`, `speakRate` | 읽어 주기 목소리(`say -v '?'`로 목록)·속도. 켜고 끄기는 메뉴 |
 | `engineCommand`, `askCommand` | 엔진·질문 스크립트. 다른 모델은 `SAJU_MODEL` 환경변수 |
+| `claudePath` | Claude Code 실행 파일 경로. 비우면 PATH·`~/.local/bin`·홈브루 등에서 찾고, install.sh가 찾은 경로를 적어 둔다 |
 
 문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 그림은 `data/sprites/<동물>.png` 자세 시트(3열×2행, 칸 320px, 투명 배경)다. 윗줄은 정면 눈뜸·눈감음·웃음, 아랫줄은 왼쪽을 보는 측면 서기·왼발 앞·오른발 앞. 걸을 땐 측면 세 칸을 교차해 다리를 움직이고(살짝 들썩·기울임), 서 있을 땐 정면으로 숨쉬기·갸웃·눈 깜빡임(2.5~6초마다), 말할 땐 웃는 입과 뜬 눈을 교차하며 들썩인다(`Motion.swift`, 30fps). 방향이 바뀌면 0.2초 돌아선다. 오행 색은 `data/sprites/tints.json`(색상·채도·밝기)로 시트 전체에 입힌다. 생성 모델이 그린 흰 배경 시트는 `scripts/make_pose_sheet.py <폴더>`가 배경을 지우고 여섯 칸으로 나눈다. 정사각형 PNG 한 장을 같은 이름으로 두면 그 그림으로만(동작은 기울임·들썩임) 돈다. README 그림은 `scripts/make_docs_images.py`로 다시 만든다.
 
