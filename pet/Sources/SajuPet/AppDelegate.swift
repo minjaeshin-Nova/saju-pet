@@ -37,13 +37,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         let args = CommandLine.arguments
         profile = Profile.load()
         sheet = SpriteSheet.build(config: config, profile: profile)
-        if args.contains("--dump-motion") {   // 시험: 돌아서기 → 걷기 한 주기 → 정면 돌아서기 → 서기, 0.04초 간격 28칸 합성
+        if args.contains("--dump-motion") {   // 시험: 돌아서기 → 걷기(다리 교차) → 정면 돌아서기 → 서기(깜빡임 포함), 0.04초 간격 28칸 합성
             let v = PetView(frame: NSRect(origin: .zero, size: petSize)); v.setSmooth(sheet.smooth)
             let m = Motion(); var cells: [CGImage] = []
             for i in 0..<28 {
                 let walk = i < 18
-                let (d, p) = m.update(dt: 0.04, state: walk ? .walk : .idle, dir: walk ? .right : .down)
-                v.show(sheet.frame(d, 1)); v.apply(p); if let c = v.composite(scale: 1) { cells.append(c) }
+                let (d, blink, p) = m.update(dt: 0.04, state: walk ? .walk : .idle, dir: walk ? .right : .down)
+                let col = walk ? [0, 1, 2, 1][(i / 4) % 4] : 1
+                v.show((blink && d == .down) ? (sheet.blink ?? sheet.frame(d, col)) : sheet.frame(d, col)); v.apply(p); if let c = v.composite(scale: 1) { cells.append(c) }
             }
             let cw = Int(petSize.width), ch = Int(petSize.height)
             if let ctx = CGContext(data: nil, width: cw * cells.count, height: ch, bitsPerComponent: 8, bytesPerRow: cw * cells.count * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
@@ -171,8 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
             window.setFrameOrigin(o)
         }
         if sheet.smooth {
-            let (d, p) = motion.update(dt: dt, state: walker.state, dir: walker.dir)
-            view.show(sheet.frame(d, walker.col)); view.apply(p)
+            let (d, blink, p) = motion.update(dt: dt, state: walker.state, dir: walker.dir)
+            view.show((blink && d == .down) ? (sheet.blink ?? sheet.frame(d, walker.col)) : sheet.frame(d, walker.col)); view.apply(p)
         } else { view.show(sheet.frame(walker.dir, walker.col)) }
     }
 

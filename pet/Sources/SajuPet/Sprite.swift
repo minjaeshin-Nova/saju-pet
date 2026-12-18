@@ -9,18 +9,21 @@ struct Tint {
     let name: String; let hue: Double; let sat: Double; let light: Double; let minSat: Double
     /// 주조색에서 벗어난 색상 차이를 얼마나 남길지(0=한 색, 1=원래 차이 그대로). 두 가지 색 동물의 대비를 지킨다.
     let spread: Double
+    /// 회색 몸(채도 < minSat, 밝기 0.25~0.86)에 줄 채도. 흰자·검은 눈은 밝기 범위 밖이라 그대로.
+    let greySat: Double
     static func load(element: String) -> Tint? {
         guard let d = FileManager.default.contents(atPath: Paths.sprites + "/tints.json"),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let els = j["elements"] as? [String: Any], let e = els[element] as? [String: Any],
               let hue = e["hue"] as? Double else { return nil }
         return Tint(name: element, hue: hue, sat: e["sat"] as? Double ?? 1, light: e["light"] as? Double ?? 0,
-                    minSat: j["minSat"] as? Double ?? 0.12, spread: j["spread"] as? Double ?? 0.3)
+                    minSat: j["minSat"] as? Double ?? 0.12, spread: j["spread"] as? Double ?? 0.3, greySat: j["greySat"] as? Double ?? 0.35)
     }
 }
 
 /// 시트 = 8열×3행(아래·위·오른쪽, 왼쪽은 반전). 칸 크기는 시트에서 유도(픽셀 에이전트 16×32).
-/// 정사각형 그림 한 장(data/sprites/<동물>.png, Fluent Emoji 3D 256×256, 왼쪽 보기)은 열 구분 없이 방향별 한 장(정면은 <동물>-face.png)이고 동작은 Motion 이 틱마다 만든다.
+/// 자세 시트(3열×2행, data/sprites/<동물>.png): 정면 눈뜸·눈감음·웃음 / 측면(왼쪽 보기) 서기·왼발 앞·오른발 앞. 걷기 다리 교차는 열 0·1·2, 말하기는 3·4, 깜빡임은 blink, 나머지 동작(숨쉬기·기울임·돌아서기)은 Motion.
+/// 정사각형 한 장이면 방향별 같은 그림(정면은 <이름>-face.png 가 있으면 그것).
 /// 열: 0 walk1 · 1 walk2(서 있음) · 2 walk3 · 3,4 talk · 5,6 read · 7 seated
 final class SpriteSheet {
     static let cols = 8, rows = 3
@@ -30,6 +33,8 @@ final class SpriteSheet {
     let name: String
     /// 매끈한 그림(보간 켜서 표시) · 도트는 nearest
     let smooth: Bool
+    /// 정면 눈 감은 그림(자세 시트). Motion 이 깜빡일 때 .down 프레임 대신 보여 준다.
+    var blink: CGImage? = nil
 
     init(frames: [Direction: [CGImage]], cell: (w: Int, h: Int), isFallback: Bool, name: String, smooth: Bool = false) {
         self.frames = frames; self.cell = cell; self.isFallback = isFallback; self.name = name; self.smooth = smooth
@@ -65,6 +70,18 @@ final class SpriteSheet {
     static func load(path: String, name: String, tint: Tint? = nil) -> SpriteSheet? {
         guard var img = NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         if let t = tint, let r = tinted(img, t) { img = r }
+        if img.width * 2 == img.height * 3 && img.width % 3 == 0 {   // 자세 시트 3열×2행: 정면 눈뜸·눈감음·웃음 / 측면 서기·왼발·오른발
+            let c = img.width / 3
+            func cellAt(_ i: Int) -> CGImage? { img.cropping(to: CGRect(x: (i % 3) * c, y: (i / 3) * c, width: c, height: c)) }
+            guard let open = cellAt(0), let closed = cellAt(1), let happy = cellAt(2), let stand = cellAt(3), let a = cellAt(4), let b = cellAt(5),
+                  let standR = flip(stand), let aR = flip(a), let bR = flip(b) else { return nil }
+            let front = [open, open, open, happy, open, open, open, open]          // 열: 0 walk1 1 stand 2 walk3 3,4 talk 5,6 read 7 seated
+            let left = [a, stand, b, stand, stand, stand, stand, stand]
+            let right = [aR, standR, bR, standR, standR, standR, standR, standR]
+            let sheet = SpriteSheet(frames: [.down: front, .up: front, .left: left, .right: right], cell: (w: c, h: c), isFallback: false, name: name, smooth: true)
+            sheet.blink = closed
+            return sheet
+        }
         if img.width == img.height {
             let facePath = (path.hasSuffix(".png") ? String(path.dropLast(4)) : path) + "-face.png"
             var face = NSImage(contentsOfFile: facePath)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
@@ -122,7 +139,8 @@ final class SpriteSheet {
         return (v(h + 1 / 3), v(h), v(h - 1 / 3))
     }
     /// 채도 ≥ minSat 인 픽셀만 색상을 바꾼다(흰자·검은 눈·회색은 그대로). 반투명 가장자리는 역곱 뒤 처리.
-    /// 1차로 주조색(채도·불투명도 가중 색상 분포의 최빈 구간 평균)을 찾고, 각 픽셀은 목표 색상 + (원래 색상 − 주조색)×spread 로.
+    /// 1차로 주조색(채도 있는 픽셀의 색상 분포 최빈 구간 평균, 픽셀 수 가중)을 찾고, 각 픽셀은 목표 색상 + (원래 색상 − 주조색)×spread 로.
+    /// 회색 몸(채도 낮고 밝기 중간)은 목표 색상에 greySat 채도로 옅게.
     static func tinted(_ img: CGImage, _ t: Tint) -> CGImage? {
         let w = img.width, h = img.height
         var buf = [UInt8](repeating: 0, count: w * h * 4)
@@ -137,9 +155,9 @@ final class SpriteSheet {
             if a > 0 {
                 let r = min(1, Double(buf[i]) / a), g = min(1, Double(buf[i + 1]) / a), b = min(1, Double(buf[i + 2]) / a)
                 let (hh, l, s) = rgbToHls(r, g, b)
-                let wgt = s >= t.minSat ? s * a / 255 : 0
+                let wgt = s >= t.minSat ? a / 255 : 0                       // 주조색은 픽셀 수 기준(채도 가중이면 갈기·볏이 몸을 이김)
                 if wgt > 0 { bins[min(23, Int(hh * 24))] += wgt }
-                hls.append((hh, l, s, wgt))
+                hls.append((hh, l, s, wgt > 0 ? wgt : ((l > 0.25 && l < 0.86) ? -1 : 0)))   // -1: 회색 몸(흰자·검정 아님) → 옅게 입힘
             } else { hls.append((0, 0, 0, 0)) }
             i += 4
         }
@@ -154,10 +172,11 @@ final class SpriteSheet {
         i = 0; var n = 0
         while i < buf.count {
             let (hh, l, s, wgt) = hls[n]; n += 1
-            if wgt > 0 {
+            if wgt != 0 {
                 let a = Double(buf[i + 3])
-                let h2 = (t.hue / 360 + wrap(hh - dom) * t.spread).truncatingRemainder(dividingBy: 1)
-                let (r2, g2, b2) = hlsToRgb(h2 < 0 ? h2 + 1 : h2, min(1, max(0, l + t.light)), min(1, s * t.sat))
+                let h2 = wgt > 0 ? (t.hue / 360 + wrap(hh - dom) * t.spread).truncatingRemainder(dividingBy: 1) : t.hue / 360
+                let s2 = wgt > 0 ? min(1, s * t.sat) : t.greySat * t.sat
+                let (r2, g2, b2) = hlsToRgb(h2 < 0 ? h2 + 1 : h2, min(1, max(0, l + t.light)), s2)
                 buf[i] = UInt8(r2 * a + 0.5); buf[i + 1] = UInt8(g2 * a + 0.5); buf[i + 2] = UInt8(b2 * a + 0.5)
             }
             i += 4

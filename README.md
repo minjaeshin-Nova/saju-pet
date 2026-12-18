@@ -6,7 +6,7 @@
 
 ![서 있을 때 정면](docs/front-strip.png)
 
-- 일주 지지 → 동물 12종(子쥐 丑소 寅호랑이 卯토끼 辰용 巳뱀 午말 未양 申원숭이 酉닭 戌개 亥돼지), 일간 오행 → 색 5가지(甲乙 청·丙丁 적·戊己 황·庚辛 백·壬癸 흑). 甲子면 푸른 쥐, 丙辰이면 붉은 용. 그림은 Microsoft Fluent Emoji 3D(MIT)에 오행 색을 입힌 것.
+- 일주 지지 → 동물 12종(子쥐 丑소 寅호랑이 卯토끼 辰용 巳뱀 午말 未양 申원숭이 酉닭 戌개 亥돼지), 일간 오행 → 색 5가지(甲乙 청·丙丁 적·戊己 황·庚辛 백·壬癸 흑). 甲子면 푸른 쥐, 丙辰이면 붉은 용. 그림은 이미지 생성 모델로 동물마다 여섯 자세(정면 눈뜸·눈감음·웃음, 측면 서기·왼발·오른발)를 한 장에 그린 자체 자산에 오행 색을 입힌 것.
 - 계산은 전부 내 맥에서. 생년월일시는 `data/natal.json` 한 파일에만 있고 밖으로 나가지 않는다.
 - 문장은 Claude Code(`claude -p`)가 하루 한 번 쓴다. 없으면 템플릿 문장으로 돈다.
 
@@ -70,7 +70,7 @@ git clone <이 저장소> ~/saju-pet && cd ~/saju-pet
 | `speakVoice`, `speakRate` | 읽어 주기 목소리(`say -v '?'`로 목록)·속도. 켜고 끄기는 메뉴 |
 | `engineCommand`, `askCommand` | 엔진·질문 스크립트. 다른 모델은 `SAJU_MODEL` 환경변수 |
 
-문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 그림은 `data/sprites/<동물>.png`(Fluent Emoji 3D 256×256, 왼쪽 보기 몸)과 `<동물>-face.png`(정면 얼굴, 뱀·양은 없어 몸으로 대신)이다. 걸을 땐 옆모습으로 통통 뛰고(눌림·늘어남·그림자 축소), 서 있거나 말할 땐 정면을 보며 숨쉬기·갸웃·들썩임을 한다(`Motion.swift`, 30fps). 방향이 바뀌면 0.2초 돌아선다. 오행 색은 `data/sprites/tints.json`(색상·채도·밝기)로 입힌다. 다른 그림을 쓰려면 정사각형 PNG를 같은 이름으로 두면 된다. README 그림은 `scripts/make_docs_images.py`로 다시 만든다.
+문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 그림은 `data/sprites/<동물>.png` 자세 시트(3열×2행, 칸 320px, 투명 배경)다. 윗줄은 정면 눈뜸·눈감음·웃음, 아랫줄은 왼쪽을 보는 측면 서기·왼발 앞·오른발 앞. 걸을 땐 측면 세 칸을 교차해 다리를 움직이고(살짝 들썩·기울임), 서 있을 땐 정면으로 숨쉬기·갸웃·눈 깜빡임(2.5~6초마다), 말할 땐 웃는 입과 뜬 눈을 교차하며 들썩인다(`Motion.swift`, 30fps). 방향이 바뀌면 0.2초 돌아선다. 오행 색은 `data/sprites/tints.json`(색상·채도·밝기)로 시트 전체에 입힌다. 생성 모델이 그린 흰 배경 시트는 `scripts/make_pose_sheet.py <폴더>`가 배경을 지우고 여섯 칸으로 나눈다. 정사각형 PNG 한 장을 같은 이름으로 두면 그 그림으로만(동작은 기울임·들썩임) 돈다. README 그림은 `scripts/make_docs_images.py`로 다시 만든다.
 
 ## 검증
 
@@ -85,12 +85,12 @@ git clone <이 저장소> ~/saju-pet && cd ~/saju-pet
 
 ```
 scripts/   manseryeok.py(만세력·보정) yongshin.py(용신 추정) relations.py(합충형파해·신살) daily_rules.py(채점·층위·시진)
-           daily.py(오늘·내일 → out/today.json) writer.py(claude -p) ask.py(대화) dates_ko.py(한국어 날짜) make_docs_images.py(README 그림)
+           daily.py(오늘·내일 → out/today.json) writer.py(claude -p) ask.py(대화) dates_ko.py(한국어 날짜) make_pose_sheet.py(생성 시트 → 자세 시트) make_docs_images.py(README 그림)
 pet/       Swift 앱(SwiftPM). 투명 창·걷기·말풍선·입력창·설정 창·메뉴바
-data/      rules.json(가중치) 프롬프트 sprites/(Fluent Emoji 동물 12종 + tints.json + 라이선스) natal.json(내 원국, git 제외)
+data/      rules.json(가중치) 프롬프트 sprites/(동물 자세 시트 12장 + tints.json) natal.json(내 원국, git 제외)
 launchd/   plist 템플릿   docs/ 그림
 ```
 
 ## 라이선스
 
-MIT. 동물 그림은 Microsoft Fluent Emoji 3D(MIT, `data/sprites/LICENSE-fluent-emoji.txt`)를 쓴다. `pixel-agent` 모드는 VS Code Pixel Agents 확장이 설치돼 있을 때 그 파일을 읽기만 하며 복사하지 않는다.
+MIT. 동물 그림은 이미지 생성 모델(Figma AI, gpt-image)로 이 프로젝트가 만든 자체 자산이며 같은 MIT로 배포한다. `pixel-agent` 모드는 VS Code Pixel Agents 확장이 설치돼 있을 때 그 파일을 읽기만 하며 복사하지 않는다.
