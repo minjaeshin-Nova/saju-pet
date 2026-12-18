@@ -17,7 +17,8 @@ def key_white(im: Image.Image) -> Image.Image:
     """배경 → 투명. 원본에 알파가 있고 모서리가 투명하면 그 알파를 그대로 쓴다(최대 알파를 255 로 정규화).
     알파가 없을 때만 흰색을 키잉한다 — 흰자·흰 털까지 뚫리므로 바깥과 이어진 흰색만 지운다(모서리에서 채워 들어감)."""
     im = im.convert("RGBA"); px = im.load(); w, h = im.size
-    if all(px[x, y][3] == 0 for (x, y) in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))):
+    border = [px[x, 0][3] for x in range(0, w, 4)] + [px[x, h - 1][3] for x in range(0, w, 4)] + [px[0, y][3] for y in range(0, h, 4)] + [px[w - 1, y][3] for y in range(0, h, 4)]
+    if sum(1 for v in border if v < 8) >= len(border) * 0.9:   # 테두리 90% 이상 투명이면 알파 배경
         # 생성본은 몸 안쪽 알파가 255 가 아니라 230~254 로 깔려 살짝 비친다(그림마다 다름).
         # 0 이 아닌 알파의 최빈값을 안쪽 수준으로 보고 그 값(의 97%) 이상은 255 로, 가장자리는 비례로
         hist = im.getchannel("A").histogram(); inner = max(range(1, 256), key=lambda v: hist[v]) * 0.97
