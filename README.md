@@ -32,6 +32,8 @@ git clone https://github.com/minjaeshin-Nova/saju-pet.git ~/saju-pet && cd ~/saj
 
 `./install.sh --no-launchd` 는 빌드까지만 하고 `pet/.build/release/SajuPet` 을 직접 실행한다. 제거는 `./uninstall.sh`(원국·기록은 남김).
 
+펫을 하나 더 띄우려면(가족·동료 원국) `scripts/add_pet.sh <id> [처음 x위치]`. `pets/<id>/`에 데이터만 따로 두고 코드·빌드는 공유하며, 처음 뜰 때 설정 창에 그 사람 생년월일시를 넣는다. 해제는 `scripts/add_pet.sh --remove <id>`. `pets/`는 git에 올라가지 않는다.
+
 ## 쓰는 법
 
 | 동작 | 결과 |

@@ -15,3 +15,5 @@ __pycache__/
 HANDOFF.md
 # 옛 버전 보관(로컬 전용)
 archive/
+# 추가 펫(다른 사람 원국, 로컬 전용)
+pets/
