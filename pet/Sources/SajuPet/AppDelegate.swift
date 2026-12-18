@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     var config = PetConfig()
     var state = PetState()
     var sheet: SpriteSheet!
+    var motion = Motion()
     var window: PetWindow!
     var view: PetView!
     var walker: Walker!
@@ -36,6 +37,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         let args = CommandLine.arguments
         profile = Profile.load()
         sheet = SpriteSheet.build(config: config, profile: profile)
+        if args.contains("--dump-motion") {   // 시험: 돌아서기 → 걷기 한 주기 → 정면 돌아서기 → 서기, 0.04초 간격 28칸 합성
+            let v = PetView(frame: NSRect(origin: .zero, size: petSize)); v.setSmooth(sheet.smooth)
+            let m = Motion(); var cells: [CGImage] = []
+            for i in 0..<28 {
+                let walk = i < 18
+                let (d, p) = m.update(dt: 0.04, state: walk ? .walk : .idle, dir: walk ? .right : .down)
+                v.show(sheet.frame(d, 1)); v.apply(p); if let c = v.composite(scale: 1) { cells.append(c) }
+            }
+            let cw = Int(petSize.width), ch = Int(petSize.height)
+            if let ctx = CGContext(data: nil, width: cw * cells.count, height: ch, bitsPerComponent: 8, bytesPerRow: cw * cells.count * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.setFillColor(CGColor(gray: 0.9, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: cw * cells.count, height: ch))
+                for (i, c) in cells.enumerated() { ctx.draw(c, in: CGRect(x: i * cw, y: 0, width: cw, height: ch)) }
+                if let img = ctx.makeImage() { SpriteSheet.writePNG(img, Paths.out + "/motion-debug.png") }
+            }
+            Log.write("dump: out/motion-debug.png \(cells.count)칸"); exit(0)
+        }
         if args.contains("--dump-sprite") {
             sheet.dump(to: Paths.out + "/sprite-debug.png"); Log.write("dump: out/sprite-debug.png"); exit(0)
         }
@@ -80,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
                 exit(0)
             }
         }
-        tick = Timer.scheduledTimer(withTimeInterval: 1.0 / max(config.fps, 2), repeats: true) { [weak self] _ in self?.onTick() }
+        tick = Timer.scheduledTimer(withTimeInterval: 1.0 / (sheet.smooth ? max(config.fps, 30) : max(config.fps, 2)), repeats: true) { [weak self] _ in self?.onTick() }
         tick?.tolerance = 0.02; RunLoop.main.add(tick!, forMode: .common)
         sched = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.onSchedule() }
         RunLoop.main.add(sched!, forMode: .common)
@@ -153,7 +170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
             if o.x >= r.upperBound { o.x = r.upperBound; walker.turnAround() }
             window.setFrameOrigin(o)
         }
-        view.show(sheet.frame(walker.dir, walker.col))
+        if sheet.smooth {
+            let (d, p) = motion.update(dt: dt, state: walker.state, dir: walker.dir)
+            view.show(sheet.frame(d, walker.col)); view.apply(p)
+        } else { view.show(sheet.frame(walker.dir, walker.col)) }
     }
 
     // ── 운세 ───────────────────────────────────────────
@@ -405,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
           "character": "auto",
           "spriteRoot": null,
           "outfit": {"body": "flat", "eyes": "plain", "eyeRows": "bottom", "hair": "short", "top": "tshirt", "pants": "jeans", "shoes": "sneakers", "full": null, "jacket": null, "hat": null, "palettes": {}},
-          "size": 128, "fps": 8, "anchor": "bottom", "screen": "main",
+          "size": 150, "fps": 8, "anchor": "bottom", "screen": "main",
           "walkSpeed": 40, "idleSec": [2, 12], "walkSec": [3, 10],
           "bubbleIntervalMin": 90, "oneLinerSec": 12, "cardSec": 60, "bubbleMaxWidth": 320,
           "quietHours": [{"from": "22:00", "to": "08:00"}],
@@ -446,8 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         img.lockFocus()
         NSColor(calibratedWhite: 0.92, alpha: 1).setFill(); NSRect(origin: .zero, size: union.size).fill()
         NSGraphicsContext.current?.imageInterpolation = sheet.smooth ? .high : .none
-        let frame = sheet.frame(walker.dir, walker.col)
-        NSImage(cgImage: frame, size: petSize).draw(in: NSRect(x: petF.minX - union.minX, y: petF.minY - union.minY, width: petSize.width, height: petSize.height))
+        if let comp = view.composite() { NSImage(cgImage: comp, size: petSize).draw(in: NSRect(x: petF.minX - union.minX, y: petF.minY - union.minY, width: petSize.width, height: petSize.height)) }
         if let rep = bubbleRep {
             let bf = bubble.frame
             rep.draw(in: NSRect(x: bf.minX - union.minX, y: bf.minY - union.minY, width: bf.width, height: bf.height))

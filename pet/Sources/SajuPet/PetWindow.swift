@@ -26,20 +26,78 @@ final class PetView: NSView {
     private var downPoint: NSPoint = .zero
     private var downOrigin: NSPoint = .zero
     private var dragging = false
+    private let shadowLayer = CALayer()
+    private let body = CALayer()
+    private(set) var pose = Pose()
+    private(set) var smooth = false
+    private var image: CGImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.magnificationFilter = .nearest
-        layer?.minificationFilter = .nearest
-        layer?.contentsGravity = .resize
+        body.anchorPoint = CGPoint(x: 0.5, y: 0); body.contentsGravity = .resize
+        body.magnificationFilter = .nearest; body.minificationFilter = .nearest
+        shadowLayer.contentsGravity = .resize; shadowLayer.contents = PetView.shadowImage; shadowLayer.isHidden = true
+        layer?.addSublayer(shadowLayer); layer?.addSublayer(body)
+        relayout()
     }
     required init?(coder: NSCoder) { fatalError() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var frame: NSRect { didSet { relayout() } }
 
-    func show(_ img: CGImage) { layer?.contents = img }
-    /// 매끈한 그림은 보간, 도트는 nearest
-    func setSmooth(_ on: Bool) { layer?.magnificationFilter = on ? .linear : .nearest; layer?.minificationFilter = on ? .trilinear : .nearest }
+    /// 발밑 타원 그림자(검정 16%)
+    static let shadowImage: CGImage? = {
+        let w = 240, h = 28
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.setFillColor(CGColor(gray: 0, alpha: 0.16)); c.fillEllipse(in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage()
+    }()
+
+    private func relayout() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let W = bounds.width, H = bounds.height
+        body.bounds = CGRect(x: 0, y: 0, width: W, height: H); body.position = CGPoint(x: W / 2, y: 0)
+        shadowLayer.bounds = CGRect(x: 0, y: 0, width: W * 0.6, height: H * 0.07); shadowLayer.position = CGPoint(x: W / 2, y: H * 0.07)
+        CATransaction.commit()
+        apply(pose)
+    }
+    /// 매끈한 그림은 보간 + 그림자 층, 도트는 nearest
+    func setSmooth(_ on: Bool) {
+        smooth = on
+        body.magnificationFilter = on ? .linear : .nearest; body.minificationFilter = on ? .trilinear : .nearest
+        shadowLayer.isHidden = !on
+        if !on { apply(Pose()) }
+    }
+    func show(_ img: CGImage) {
+        if image === img { return }
+        image = img
+        CATransaction.begin(); CATransaction.setDisableActions(true); body.contents = img; CATransaction.commit()
+    }
+    /// 자세 적용: 바닥 가운데를 축으로 늘리고 기울인 뒤 띄움. 그림자는 배율·투명도만.
+    func apply(_ p: Pose) {
+        pose = p
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        body.setAffineTransform(CGAffineTransform(translationX: 0, y: p.dy * bounds.height).rotated(by: p.rot * .pi / 180).scaledBy(x: p.sx, y: p.sy))
+        shadowLayer.setAffineTransform(CGAffineTransform(scaleX: p.shadow, y: p.shadow))
+        shadowLayer.opacity = Float(0.6 + 0.4 * p.shadow)
+        CATransaction.commit()
+    }
+    /// 스냅샷·시험용: 지금 그림·자세를 그대로 합성(배율 s)
+    func composite(scale s: CGFloat = 2) -> CGImage? {
+        let W = bounds.width * s, H = bounds.height * s
+        guard let img = image, let ctx = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: Int(W) * 4,
+                                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = smooth ? .high : .none
+        if smooth, let sh = PetView.shadowImage {
+            let sw = W * 0.6 * pose.shadow, shh = H * 0.07 * pose.shadow
+            ctx.setAlpha(CGFloat(0.6 + 0.4 * pose.shadow))
+            ctx.draw(sh, in: CGRect(x: (W - sw) / 2, y: H * 0.07 - shh / 2, width: sw, height: shh)); ctx.setAlpha(1)
+        }
+        ctx.translateBy(x: W / 2, y: pose.dy * H); ctx.rotate(by: pose.rot * .pi / 180); ctx.scaleBy(x: pose.sx, y: pose.sy); ctx.translateBy(x: -W / 2, y: 0)
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: W, height: H))
+        return ctx.makeImage()
+    }
 
     override func mouseDown(with e: NSEvent) {
         downPoint = NSEvent.mouseLocation; downOrigin = window?.frame.origin ?? .zero; dragging = false

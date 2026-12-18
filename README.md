@@ -4,6 +4,8 @@
 
 ![동물 12종 × 오행 색 5가지](docs/sprite-zoo.png)
 
+![서 있을 때 정면](docs/front-strip.png)
+
 - 일주 지지 → 동물 12종(子쥐 丑소 寅호랑이 卯토끼 辰용 巳뱀 午말 未양 申원숭이 酉닭 戌개 亥돼지), 일간 오행 → 색 5가지(甲乙 청·丙丁 적·戊己 황·庚辛 백·壬癸 흑). 甲子면 푸른 쥐, 丙辰이면 붉은 용. 그림은 Microsoft Fluent Emoji 3D(MIT)에 오행 색을 입힌 것.
 - 계산은 전부 내 맥에서. 생년월일시는 `data/natal.json` 한 파일에만 있고 밖으로 나가지 않는다.
 - 문장은 Claude Code(`claude -p`)가 하루 한 번 쓴다. 없으면 템플릿 문장으로 돈다.
@@ -62,13 +64,13 @@ git clone <이 저장소> ~/saju-pet && cd ~/saju-pet
 | 키 | 뜻 |
 |---|---|
 | `character` | `auto`(일주 동물+일간 색) · `dragon` 등 동물 이름 · `pixel-agent`(VS Code Pixel Agents 확장이 있으면 그 옷 합성) |
-| `size`, `walkSpeed`, `anchor` | 펫 높이(pt, 기본 128), 걷는 속도, `bottom`/`top`/`free` |
+| `size`, `walkSpeed`, `anchor` | 펫 높이(pt, 기본 150), 걷는 속도, `bottom`/`top`/`free` |
 | `bubbleIntervalMin`, `quietHours`, `hourNotes` | 한 줄 주기(분), 조용한 시간, 시진 알림 켜기 |
 | `askAnswerSec`, `askMaxWidth` | 답 말풍선 유지 시간·폭 |
 | `speakVoice`, `speakRate` | 읽어 주기 목소리(`say -v '?'`로 목록)·속도. 켜고 끄기는 메뉴 |
 | `engineCommand`, `askCommand` | 엔진·질문 스크립트. 다른 모델은 `SAJU_MODEL` 환경변수 |
 
-문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 그림은 `data/sprites/<동물>.png` 한 장(Fluent Emoji 3D 256×256, 왼쪽 보기)이다. 앱이 이 한 장을 기울이고 눌러 걷기·말하기·앉기 프레임을 만들고, 오행 색은 `data/sprites/tints.json`(색상·채도·밝기)로 입힌다. 다른 그림을 쓰려면 정사각형 PNG를 같은 이름으로 두면 된다. README 그림은 `scripts/make_docs_images.py`로 다시 만든다.
+문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 그림은 `data/sprites/<동물>.png`(Fluent Emoji 3D 256×256, 왼쪽 보기 몸)과 `<동물>-face.png`(정면 얼굴, 뱀·양은 없어 몸으로 대신)이다. 걸을 땐 옆모습으로 통통 뛰고(눌림·늘어남·그림자 축소), 서 있거나 말할 땐 정면을 보며 숨쉬기·갸웃·들썩임을 한다(`Motion.swift`, 30fps). 방향이 바뀌면 0.2초 돌아선다. 오행 색은 `data/sprites/tints.json`(색상·채도·밝기)로 입힌다. 다른 그림을 쓰려면 정사각형 PNG를 같은 이름으로 두면 된다. README 그림은 `scripts/make_docs_images.py`로 다시 만든다.
 
 ## 검증
 

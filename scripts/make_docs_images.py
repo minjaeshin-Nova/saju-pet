@@ -1,5 +1,5 @@
 """README·안내 페이지용 그림. 앱(Sprite.swift)과 같은 식으로 그림 한 장에 오행 색을 입히고 자세를 만든다.
-docs/animals-strip.png(12종 서기) · colors-strip.png(용 × 오행 5색) · walk-strip.png(용 걷기 3프레임) · sprite-zoo.png(12종 × 5색)."""
+docs/animals-strip.png(12종 옆모습) · front-strip.png(12종 정면, 뱀·양은 몸 그림) · colors-strip.png(용 × 오행 5색) · walk-strip.png(용 통통 뛰기 3프레임) · sprite-zoo.png(12종 × 5색)."""
 from __future__ import annotations
 import colorsys, json, math, sys
 from pathlib import Path
@@ -42,17 +42,18 @@ def tint(im: Image.Image, element: str, T: dict) -> Image.Image:
     return im
 
 
-def pose(im: Image.Image, rot: float = 0, sx: float = 1, sy: float = 1, dy: float = 0, flip: bool = False) -> Image.Image:
-    """앱 expand() 의 한 칸: 발밑 그림자 + 0.86 배 그림을 바닥 6% 위에, 기울임·눌림·띄움."""
-    cell = max(im.size); k = 0.86
+def pose(im: Image.Image, rot: float = 0, sx: float = 1, sy: float = 1, dy: float = 0, flip: bool = False, k: float = 0.78, shadow: float = 1.0) -> Image.Image:
+    """앱 fit() + Motion 의 한 칸: 발밑 그림자(배율 shadow) + k 배 그림을 바닥 7% 위에, 기울임·눌림·띄움."""
+    cell = max(im.size)
     out = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
     sh = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).ellipse((cell * 0.20, cell * (1 - 0.035 - 0.07), cell * 0.80, cell * (1 - 0.035)), fill=(0, 0, 0, 41))
+    sw, shh = cell * 0.6 * shadow, cell * 0.07 * shadow
+    ImageDraw.Draw(sh).ellipse((cell / 2 - sw / 2, cell * 0.93 - shh / 2, cell / 2 + sw / 2, cell * 0.93 + shh / 2), fill=(0, 0, 0, int(41 * (0.6 + 0.4 * shadow))))
     out.alpha_composite(sh)
     body = im.resize((round(im.width * k * sx), round(im.height * k * sy)), Image.LANCZOS)
     if rot: body = body.rotate(rot, resample=Image.BICUBIC, expand=True, center=(body.width / 2, body.height))
     layer = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
-    bx = round((cell - body.width) / 2); by = round(cell * (1 - 0.06 - dy) - body.height)
+    bx = round((cell - body.width) / 2); by = round(cell * (1 - 0.07 - dy) - body.height)
     layer.alpha_composite(body, (bx, by))
     if flip: layer = layer.transpose(Image.FLIP_LEFT_RIGHT)
     out.alpha_composite(layer)
@@ -70,13 +71,19 @@ def main() -> int:
     for j, el in enumerate(ELEMENTS): colors.alpha_composite(pose(tint(src["dragon"].copy(), el, T)), (j * S, 0))
     colors.save(docs / "colors-strip.png")
     walk = Image.new("RGBA", (S * 3, S), (0, 0, 0, 0))
-    for i, (rot, dy) in enumerate(((6, 0.025), (0, 0), (-6, 0.025))): walk.alpha_composite(pose(src["dragon"], rot=rot, dy=dy, flip=True), (i * S, 0))
+    for i, (sx, sy, dy, sh) in enumerate(((1.05, 0.94, 0, 1.0), (1.0, 1.0, 0.06, 0.75), (0.95, 1.06, 0.085, 0.65))):
+        walk.alpha_composite(pose(src["dragon"], rot=-4, sx=sx, sy=sy, dy=dy, flip=True, shadow=sh), (i * S, 0))
     walk.save(docs / "walk-strip.png")
+    front = Image.new("RGBA", (S * len(ANIMALS), S), (0, 0, 0, 0))
+    for i, a in enumerate(ANIMALS):
+        fp = SPR / f"{a}-face.png"
+        front.alpha_composite(pose(Image.open(fp).convert("RGBA"), k=0.70) if fp.exists() else pose(src[a]), (i * S, 0))
+    front.save(docs / "front-strip.png")
     zoo = Image.new("RGBA", (S * len(ANIMALS), S * len(ELEMENTS)), (250, 250, 250, 255))
     for j, el in enumerate(ELEMENTS):
         for i, a in enumerate(ANIMALS): zoo.alpha_composite(pose(tint(src[a].copy(), el, T)), (i * S, j * S))
     zoo.save(docs / "sprite-zoo.png")
-    print("wrote", strip.size, colors.size, walk.size, zoo.size)
+    print("wrote", strip.size, front.size, colors.size, walk.size, zoo.size)
     return 0
 
 

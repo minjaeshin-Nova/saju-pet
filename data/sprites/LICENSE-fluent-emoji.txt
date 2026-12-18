@@ -1,5 +1,6 @@
 동물 그림 12장(data/sprites/<동물>.png)은 Microsoft Fluent Emoji 3D 를 그대로 쓴다.
 출처: https://github.com/microsoft/fluentui-emoji (assets/<Name>/3D/<name>_3d.png — Mouse, Ox, Tiger, Rabbit, Dragon, Snake, Horse, Ewe, Monkey, Rooster, Dog, Pig)
+정면 얼굴 <동물>-face.png 10장도 같은 곳(Mouse face, Cow face, Tiger face, Rabbit face, Dragon face, Horse face, Monkey face, Chicken, Dog face, Pig face). 뱀·양은 얼굴 판이 없어 몸 그림을 정면으로도 쓴다.
 라이선스: MIT (아래 원문)
 
     MIT License

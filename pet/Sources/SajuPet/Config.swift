@@ -36,7 +36,7 @@ struct PetConfig: Codable {
     var character = "auto"         // auto(일주 동물+일간 색) | dragon 등 동물 이름 | pixel-agent | 절대 경로
     var spriteRoot: String? = nil
     var outfit = Outfit()
-    var size = 128                 // 펫 높이(pt). 0이면 scale×칸
+    var size = 150                 // 펫 높이(pt). 0이면 scale×칸
     var scale = 4                  // size 가 0일 때만: 도트 배율
     var fps = 8.0
     var anchor = "bottom"          // bottom | top | free

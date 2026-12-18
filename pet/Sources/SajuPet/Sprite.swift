@@ -20,7 +20,7 @@ struct Tint {
 }
 
 /// 시트 = 8열×3행(아래·위·오른쪽, 왼쪽은 반전). 칸 크기는 시트에서 유도(픽셀 에이전트 16×32).
-/// 정사각형 그림 한 장(data/sprites/<동물>.png, Fluent Emoji 3D 256×256, 왼쪽 보기)은 expand()가 기울임·눌림으로 8열×3행을 만든다.
+/// 정사각형 그림 한 장(data/sprites/<동물>.png, Fluent Emoji 3D 256×256, 왼쪽 보기)은 열 구분 없이 방향별 한 장(정면은 <동물>-face.png)이고 동작은 Motion 이 틱마다 만든다.
 /// 열: 0 walk1 · 1 walk2(서 있음) · 2 walk3 · 3,4 talk · 5,6 read · 7 seated
 final class SpriteSheet {
     static let cols = 8, rows = 3
@@ -61,14 +61,21 @@ final class SpriteSheet {
         return fallback()
     }
 
-    /// 정사각형이면 그림 한 장 → expand, 아니면 8열×3행 시트
+    /// 정사각형이면 그림 한 장(+ 있으면 <이름>-face.png 정면) → fit, 아니면 8열×3행 시트
     static func load(path: String, name: String, tint: Tint? = nil) -> SpriteSheet? {
         guard var img = NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         if let t = tint, let r = tinted(img, t) { img = r }
         if img.width == img.height {
-            guard let full = expand(img) else { return nil }
-            let cell = (w: full.width / cols, h: full.height / rows)
-            return SpriteSheet(frames: slice(full, cell: cell), cell: cell, isFallback: false, name: name, smooth: cell.w >= 96)
+            let facePath = (path.hasSuffix(".png") ? String(path.dropLast(4)) : path) + "-face.png"
+            var face = NSImage(contentsOfFile: facePath)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            if let f = face, let t = tint, let r = tinted(f, t) { face = r }
+            guard let body = fit(img, k: 0.78), let right = flip(body) else { return nil }
+            let front = face.flatMap { fit($0, k: 0.70) } ?? body
+            Log.write("sprite: 정면 \(face == nil ? "없음(몸 그림)" : facePath)")
+            let n = cols
+            let frames: [Direction: [CGImage]] = [.down: Array(repeating: front, count: n), .up: Array(repeating: front, count: n),
+                                                  .left: Array(repeating: body, count: n), .right: Array(repeating: right, count: n)]
+            return SpriteSheet(frames: frames, cell: (w: body.width, h: body.height), isFallback: false, name: name, smooth: true)
         }
         guard img.width % cols == 0, img.height % rows == 0, img.width >= cols * 8, img.height >= rows * 8 else {
             Log.write("sprite: 시트 크기 \(img.width)×\(img.height)가 8열×3행에 안 맞음"); return nil
@@ -77,37 +84,14 @@ final class SpriteSheet {
         return SpriteSheet(frames: slice(img, cell: cell), cell: cell, isFallback: false, name: name, smooth: cell.w >= 96)
     }
 
-    // ── 그림 한 장 → 8열×3행 ─────────────────────────
-    private struct Pose { let rot: Double; let sx: Double; let sy: Double; let dy: Double }
-    /// 열별 자세: 걷기는 좌우로 기울이며 살짝 뜀, 말할 땐 늘었다 줄고, 읽을 땐 고개 들기, 앉기는 눌림
-    private static let poses: [Pose] = [
-        Pose(rot: 6, sx: 1, sy: 1, dy: 0.025), Pose(rot: 0, sx: 1, sy: 1, dy: 0), Pose(rot: -6, sx: 1, sy: 1, dy: 0.025),
-        Pose(rot: 0, sx: 0.96, sy: 1.05, dy: 0), Pose(rot: 0, sx: 1.04, sy: 0.95, dy: 0),
-        Pose(rot: -4, sx: 1, sy: 1, dy: 0), Pose(rot: 0, sx: 1, sy: 0.97, dy: 0),
-        Pose(rot: 0, sx: 1.08, sy: 0.88, dy: 0)]
-
-    static func expand(_ img: CGImage) -> CGImage? {
-        let cell = Double(max(img.width, img.height))
-        let W = Int(cell) * cols, H = Int(cell) * rows
-        guard let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+    /// 정사각 칸에 그림을 k 배로 줄여 바닥 7% 위에 놓는다(뛰기·늘어남 여백). 동작·그림자는 PetView + Motion 이 맡는다.
+    static func fit(_ img: CGImage, k: Double) -> CGImage? {
+        let cell = max(img.width, img.height)
+        guard let ctx = CGContext(data: nil, width: cell, height: cell, bitsPerComponent: 8, bytesPerRow: cell * 4,
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.interpolationQuality = .high
-        let k = 0.86   // 기울여도 칸 밖으로 안 나가게 여백
         let dw = Double(img.width) * k, dh = Double(img.height) * k
-        let base = CGRect(x: (cell - dw) / 2, y: cell * 0.06, width: dw, height: dh)
-        for row in 0..<rows { for col in 0..<cols {
-            let p = poses[col]
-            ctx.saveGState()
-            ctx.translateBy(x: CGFloat(col) * cell, y: CGFloat(rows - 1 - row) * cell)   // 행 0이 위
-            ctx.setFillColor(CGColor(gray: 0, alpha: 0.16))   // 발밑 그림자(몸이 떠도 제자리)
-            ctx.fillEllipse(in: CGRect(x: cell * 0.20, y: cell * 0.035, width: cell * 0.60, height: cell * 0.07))
-            if row == 2 { ctx.translateBy(x: cell, y: 0); ctx.scaleBy(x: -1, y: 1) }   // 오른쪽 행은 반전
-            ctx.translateBy(x: 0, y: p.dy * cell)
-            let px = cell / 2, py = base.minY
-            ctx.translateBy(x: px, y: py); ctx.rotate(by: p.rot * .pi / 180); ctx.scaleBy(x: p.sx, y: p.sy); ctx.translateBy(x: -px, y: -py)
-            ctx.draw(img, in: base)
-            ctx.restoreGState()
-        } }
+        ctx.draw(img, in: CGRect(x: (Double(cell) - dw) / 2, y: Double(cell) * 0.07, width: dw, height: dh))
         return ctx.makeImage()
     }
 
