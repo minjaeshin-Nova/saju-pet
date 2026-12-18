@@ -402,7 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
           "character": "auto",
           "spriteRoot": null,
           "outfit": {"body": "flat", "eyes": "plain", "eyeRows": "bottom", "hair": "short", "top": "tshirt", "pants": "jeans", "shoes": "sneakers", "full": null, "jacket": null, "hat": null, "palettes": {}},
-          "scale": 4, "fps": 8, "anchor": "bottom", "screen": "main",
+          "scale": 3, "fps": 8, "anchor": "bottom", "screen": "main",
           "walkSpeed": 40, "idleSec": [2, 12], "walkSec": [3, 10],
           "bubbleIntervalMin": 90, "oneLinerSec": 12, "cardSec": 60, "bubbleMaxWidth": 320,
           "quietHours": [{"from": "22:00", "to": "08:00"}],

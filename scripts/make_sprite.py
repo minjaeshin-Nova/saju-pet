@@ -1,1133 +1,352 @@
-"""사주 동물 스프라이트 생성기. ASCII 격자 → data/sprites/<name>.png (8열×3행, 칸 32×32).
-행: 0 앞(DOWN) · 1 뒤(UP, 앞과 같음) · 2 옆(RIGHT, LEFT는 앱이 반전)
-열: 0 걷기A · 1 서기 · 2 걷기B · 3 말하기(입 벌림) · 4 말하기(입 닫음) · 5 생각(눈 감음) · 6 생각(위 봄) · 7 앉기
-사용: make_sprite.py [dragon|rat|…] [--preview] · --all --preview (12종 + palettes.json + out/sprite-zoo.png)"""
+"""동물 스프라이트 생성기: 48×48 칸, 부품(타원·다각형)을 겹쳐 그리고 외곽선·그림자·하이라이트를 자동으로 입힌다.
+시트 규격은 v1과 같다(8열×3행: 행0 앞·행1 앞·행2 옆(오른쪽), 열 0 걷기A·1 서기·2 걷기B·3 말하기(입 벌림)·4 말하기(입 닫음)·5 생각(눈 감음)·6 생각(위 봄)·7 앉기).
+색은 의미 키(K 외곽, R 몸, r 그림자, D 진한 그림자, P 하이라이트, Y 배, y 배 그림자, M 포인트, W 흰, B 검정, H 뿔, h 뿔 그림자, O 주황, I 입속, C 볼)로 그리고 palettes.json 으로 오행 색을 치환한다.
+사용: make_sprite.py [dragon|--all] [--preview]"""
 from __future__ import annotations
-import sys
+import json, sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-CELL, COLS, ROWS = 32, 8, 3
+CELL, COLS, ROWS = 48, 8, 3
 
 PAL = {
-    "K": (74, 26, 18), "R": (224, 68, 46), "r": (176, 42, 28), "P": (244, 122, 92),
-    "Y": (246, 199, 90), "y": (217, 162, 64), "W": (255, 255, 255), "B": (26, 26, 26),
-    "H": (243, 227, 195), "h": (201, 176, 138), "M": (142, 31, 22), "O": (242, 140, 40),
-    "D": (120, 28, 18),  # 입 속
+    "K": (58, 22, 18), "R": (224, 68, 46), "r": (176, 42, 28), "D": (122, 26, 20), "P": (246, 128, 96),
+    "Y": (247, 203, 108), "y": (214, 160, 70), "M": (142, 31, 22), "W": (255, 255, 255), "B": (28, 24, 30),
+    "H": (244, 229, 198), "h": (198, 174, 132), "O": (242, 140, 40), "I": (110, 24, 20), "C": (240, 120, 120),
 }
 
-# ── 옆모습(오른쪽 보기) 부품 ───────────────────────────────
-SIDE_BODY = """
-................................
-...................KK..KK.......
-..................KHHK.KHhK.....
-..................KhHKKKHhK.....
-.................KKRRRRRRRKK....
-................KRRRRRRRRRRRK...
-...............KRRRPPRRRRRRRRK..
-...............KRRPRRRRWWBRRRK..
-..............KRRRRRRRRWBBRRRRK.
-..............KRRRRRRRRRRRRRRRrK
-..............KRRRRRRRRRRRRRRRRK
-..............KRRRRRRRRRRRRKKKKK
-..............KRRRRRRRRRRRRRKWK.
-...............KRRRRRRRRRRRRKK..
-...........KKKKKKRRRRRRRRRRK....
-.........KKRRRRRRKKKRRRRRKKYK...
-........KRRRRRRRRRRRKKKKKYYYYK..
-........KRRRRRRRRRRRRRRRYYYYYYK.
-.......KRRRRRRRRRRRRRRRRYYYYYYK.
-.......KRRRRRRRRRRRRRRRRYYYYYYK.
-.......KRRRRRRRRRRRRRRRRYYYYYK..
-.......KRRRRRRRRRRRRRRRRYYYYYK..
-........KRRRRRRRRRRRRRRRYYYYK...
-.........KRRRRRRRRRRRRRRYYYK....
-..........KKRRRRRRRRRRRKKK......
-............KKKKKKKKKKK.........
-""".strip("\n").split("\n")
 
-SIDE_LEG = """
-KRRRK.
-KRRRK.
-KRRRK.
-KRRRRK
-KRRRRK
-KKKKKK
-""".strip("\n").split("\n")
+# ── 캔버스: 키 문자 격자 ───────────────────────────────────
+class Canvas:
+    def __init__(self):
+        self.g = [["."] * CELL for _ in range(CELL)]
+        self.light = (-1, -1)  # 빛: 좌상
 
-SIDE_TAIL = """
-..KK.....
-.KOOK....
-.KOOK....
-..KrK....
-..KrrK...
-...KrrK..
-....KrrK.
-.....KrrK
-......Krr
-.......Kr
-""".strip("\n").split("\n")
+    def inside(self, x, y): return 0 <= x < CELL and 0 <= y < CELL
 
-SIDE_WING = """
-......KK......
-.....KMMK.....
-....KMMMMK....
-...KMMMMMMK...
-..KMMMMMMMMK..
-.KMMMMMMMMMMK.
-.KMMKMMMMKMMK.
-..KK.KMMMK.KK.
-......KMK.....
-.......K......
-""".strip("\n").split("\n")
+    def put(self, x, y, k):
+        if self.inside(x, y): self.g[y][x] = k
 
-# 머리 변형(옆): (x, y, rows)
-SIDE_EYE_CLOSED = (23, 7, ["RRR", "KKK"])
-SIDE_EYE_UP = (23, 7, ["WBB", "WWB"])
-SIDE_MOUTH_OPEN = (26, 10, ["KKKKKK", "KWWDDK", "KDDDDK", "KKKKK."])
+    def get(self, x, y): return self.g[y][x] if self.inside(x, y) else "."
 
-# ── 앞모습 부품 ────────────────────────────────────────────
-FRONT_BODY = """
-.........KK........KK...........
-........KHhK......KhHK..........
-........KhHK.KKKK.KHhK..........
-.........KKKKRRRRKKKK...........
-........KRRRRRRRRRRRRK..........
-.......KRRPPRRRRRRRRRRK.........
-......KRRPRRRRRRRRRRRRRK........
-......KRRRWWBRRRRRWWBRRK........
-......KRRRWBBRRRRRWBBRRK........
-......KRRRRRRRRRRRRRRRRK........
-......KRRRRRRRRRRRRRRRRK........
-.......KRRRRKKKKKKRRRRK.........
-.......KRRRRKWWWWKRRRRK.........
-........KRRRRKKKKRRRRK..........
-.........KKRRRRRRRRKK...........
-...........KKRRRRKK.............
-..........KRRYYYYRRK............
-.........KRRYYYYYYRRK...........
-........KRRRYYYYYYRRRK..........
-........KRRRYYYYYYRRRK..........
-........KRRRYYYYYYRRRK..........
-........KRRRRYYYYRRRRK..........
-.........KRRRRRRRRRRK...........
-..........KKRRRRRRKK............
-............KKKKKK..............
-""".strip("\n").split("\n")
+    @staticmethod
+    def mask_ellipse(cx, cy, rx, ry):
+        m = set()
+        for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+            for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
+                if rx > 0 and ry > 0 and ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1.0:
+                    m.add((x, y))
+        return m
 
-FRONT_FOOT = """
-KRRRRK
-KRRRRK
-KKKKKK
-""".strip("\n").split("\n")
+    @staticmethod
+    def mask_poly(pts):
+        im = Image.new("1", (CELL, CELL), 0); ImageDraw.Draw(im).polygon(pts, fill=1)
+        px = im.load()
+        return {(x, y) for y in range(CELL) for x in range(CELL) if px[x, y]}
 
-FRONT_WING_L = """
-....KK...
-...KMMK..
-..KMMMMK.
-.KMMMMMMK
-KMMMMMMMK
-KMMKMMMMK
-.KK.KMMMK
-.....KMMK
-......KMK
-.......KK
-""".strip("\n").split("\n")
+    @staticmethod
+    def mask_rect(x0, y0, x1, y1):
+        return {(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
 
-FRONT_TAIL = """
-...KK
-..KOOK
-..KOOK
-...KrK
-....Kr
-""".strip("\n").split("\n")
+    def part(self, mask, fill="R", shade="r", deep=None, hi="P", outline="K", shade_w=2, hi_w=1, outline_on=True, hi_on=True, shade_on=True):
+        """부품 하나: 외곽선(바깥 1px) → 채움 → 그림자(우하단 안쪽 띠) → 하이라이트(좌상단 안쪽 1px). 빛은 좌상단."""
+        if not mask: return
+        xs = [p[0] for p in mask]; ys = [p[1] for p in mask]
+        cx = (min(xs) + max(xs)) / 2; cy = (min(ys) + max(ys)) / 2
+        if outline_on:
+            for (x, y) in mask:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if (x + dx, y + dy) not in mask: self.put(x + dx, y + dy, outline)
+        for (x, y) in mask: self.put(x, y, fill)
+        if shade_on:
+            for (x, y) in mask:
+                below = (x, y + shade_w) not in mask
+                right = (x + shade_w, y) not in mask and x > cx
+                diag = (x + shade_w, y + shade_w) not in mask and (x > cx or y > cy)
+                if below or right or diag:
+                    self.put(x, y, shade)
+            if deep:
+                for (x, y) in mask:
+                    if ((x, y + 1) not in mask and y > cy) or ((x + 1, y + 1) not in mask and x > cx and y > cy):
+                        self.put(x, y, deep)
+        if hi_on:
+            for (x, y) in mask:
+                if y < cy and (x - hi_w, y - hi_w) not in mask and self.get(x, y) == fill:
+                    self.put(x, y, hi)
 
-FRONT_EYES_CLOSED = (10, 7, ["RRR", "KKK"]), (18, 7, ["RRR", "KKK"])
-FRONT_EYES_UP = (10, 7, ["WBB", "WWW"]), (18, 7, ["BBW", "WWW"])
-FRONT_MOUTH_OPEN = (12, 11, ["KKKKKK", "KWWWWK", "KDDDDK", ".KKKK."])
+    def pixels(self, items):
+        for x, y, k in items: self.put(x, y, k)
+
+    def flip(self):
+        c = Canvas(); c.g = [row[::-1] for row in self.g]; return c
+
+    def shifted(self, dx, dy):
+        c = Canvas()
+        for y in range(CELL):
+            for x in range(CELL):
+                k = self.g[y][x]
+                if k != ".": c.put(x + dx, y + dy, k)
+        return c
 
 
-def blit(canvas: list[list[str]], part: list[str], x: int, y: int, flip: bool = False) -> None:
-    for j, row in enumerate(part):
-        r = row[::-1] if flip else row
-        for i, ch in enumerate(r):
-            if ch == ".":
-                continue
-            xx, yy = x + i, y + j
-            if 0 <= xx < CELL and 0 <= yy < CELL:
-                canvas[yy][xx] = ch
+# ── 공통 그리기 도구 ─────────────────────────────────────
+def eye(c: Canvas, x, y, look=(0, 0), closed=False, size=3):
+    """x,y = 눈 좌상단. size 3: 흰자 3×4, 동공 2×2, 하이라이트 1px."""
+    if closed:
+        for i in range(size): c.put(x + i, y + 2, "K")
+        return
+    for j in range(size + 1):
+        for i in range(size):
+            c.put(x + i, y + j, "W")
+    px, py = x + 1 + look[0], y + 1 + look[1]
+    for j in range(2):
+        for i in range(2):
+            c.put(px + i, py + j, "B")
+    c.put(px, py, "W")
+    # 눈 외곽선(위·옆 1px)
+    for i in range(-1, size + 1):
+        if c.get(x + i, y - 1) in ("R", "r", "P"): c.put(x + i, y - 1, "K")
 
 
-def new_canvas() -> list[list[str]]:
-    return [["."] * CELL for _ in range(CELL)]
+def mouth(c: Canvas, x0, x1, y, open_=False, depth=3):
+    for x in range(x0, x1 + 1): c.put(x, y, "K")
+    if open_:
+        for j in range(1, depth + 1):
+            for x in range(x0 + 1, x1):
+                c.put(x, y + j, "I")
+        for x in range(x0, x1 + 1): c.put(x, y + depth + 1, "K")
+        c.put(x0, y + 1, "K"); c.put(x1, y + 1, "K")
+        c.put(x0 + 1, y + 1, "W"); c.put(x1 - 1, y + 1, "W")  # 이빨
 
 
-def side_frame(leg_back=(9, 25), leg_front=(18, 25), tail_dy=0, wing_dy=0, eye=None, mouth=None) -> list[list[str]]:
-    c = new_canvas()
-    blit(c, SIDE_TAIL, 0, 13 + tail_dy)
-    blit(c, SIDE_LEG, *leg_back)
-    blit(c, SIDE_BODY, 0, 0)
-    blit(c, SIDE_WING, 6, 5 + wing_dy)
-    blit(c, SIDE_LEG, *leg_front)
-    if eye:
-        blit(c, eye[2], eye[0], eye[1])
-    if mouth:
-        blit(c, mouth[2], mouth[0], mouth[1])
+def cheeks(c: Canvas, lx, rx, y):
+    for x in (lx, lx + 1): c.put(x, y, "C")
+    for x in (rx, rx + 1): c.put(x, y, "C")
+
+
+# ── 용 ───────────────────────────────────────────────────
+def dragon_front(leg=0, wing=0, mouth_open=False, eyes="open", sit=False) -> Canvas:
+    c = Canvas()
+    dy = 2 if sit else 0
+    # 날개(뒤): 양쪽 박쥐 날개
+    for side in (-1, 1):
+        base_x = 24 + side * 9
+        pts = [(base_x, 26 + dy + wing), (base_x + side * 12, 14 + dy + wing), (base_x + side * 14, 22 + dy + wing), (base_x + side * 11, 24 + dy + wing),
+               (base_x + side * 13, 30 + dy + wing), (base_x + side * 7, 29 + dy + wing), (base_x + side * 3, 33 + dy + wing)]
+        c.part(Canvas.mask_poly(pts), fill="M", shade="D", hi="r", outline="K", shade_w=1)
+        # 날개 뼈대
+        for (x, y) in [(base_x + side * 4, 23 + dy + wing), (base_x + side * 8, 19 + dy + wing), (base_x + side * 6, 27 + dy + wing)]:
+            c.put(x, y, "K")
+    # 꼬리(옆으로 삐죽)
+    tail = Canvas.mask_poly([(29, 40 + dy), (38, 37 + dy), (41, 33 + dy), (40, 38 + dy), (34, 42 + dy)])
+    c.part(tail, fill="r", shade="D", hi="R", shade_w=1)
+    c.part(Canvas.mask_ellipse(41.5, 33.5 + dy, 2.5, 2.5), fill="O", shade="y", hi="Y", shade_w=1)
+    # 다리(앞발 두 개)
+    if sit:
+        for x0 in (14, 27):
+            c.part(Canvas.mask_ellipse(x0 + 3.5, 43.5, 4.5, 2.0), fill="R", shade="r", hi="P", shade_w=1)
+    else:
+        for i, x0 in enumerate((15, 27)):
+            off = (leg if i == 0 else -leg)
+            c.part(Canvas.mask_rect(x0 + off, 36, x0 + 5 + off, 44), fill="R", shade="r", hi="P", shade_w=1)
+            c.part(Canvas.mask_ellipse(x0 + 3 + off, 44.5, 4.0, 1.8), fill="R", shade="r", hi="P", shade_w=1)
+            for t in range(3): c.put(x0 + off + 1 + t * 2, 46, "K")  # 발톱
+    # 몸통
+    body = Canvas.mask_ellipse(24, 33 + dy, 10, 9)
+    c.part(body, fill="R", shade="r", deep="D", hi="P", shade_w=2)
+    # 배
+    belly = Canvas.mask_ellipse(24, 35 + dy, 6.5, 6.5)
+    c.part(belly, fill="Y", shade="y", hi="W", outline_on=False, shade_w=2)
+    for y in range(31 + dy, 41 + dy, 3):  # 배 줄
+        for x in range(20, 29):
+            if (x, y) in belly and (x, y + 1) in belly: c.put(x, y, "y")
+    # 머리
+    head = Canvas.mask_ellipse(24, 18 + dy, 12, 10.5)
+    c.part(head, fill="R", shade="r", deep="D", hi="P", shade_w=2)
+    # 뿔
+    for side in (-1, 1):
+        hx = 24 + side * 7
+        horn = Canvas.mask_poly([(hx - 2, 10 + dy), (hx + side * 1, 3 + dy), (hx + 2, 10 + dy)])
+        c.part(horn, fill="H", shade="h", hi="W", shade_w=1)
+    # 콧구멍·주둥이
+    snout = Canvas.mask_ellipse(24, 23 + dy, 6, 3.5)
+    c.part(snout, fill="P", shade="R", hi="P", outline_on=False, shade_w=1, hi_on=False)
+    c.put(22, 22 + dy, "K"); c.put(26, 22 + dy, "K")
+    # 눈
+    look = (0, 0) if eyes != "up" else (0, -1)
+    eye(c, 17, 14 + dy, look=look, closed=(eyes == "closed"))
+    eye(c, 28, 14 + dy, look=look, closed=(eyes == "closed"))
+    cheeks(c, 15, 31, 20 + dy)
+    mouth(c, 20, 28, 26 + dy, open_=mouth_open, depth=3)
     return c
 
 
-def side_sit() -> list[list[str]]:
-    """앉기: 몸을 2px 내리고 다리를 접음."""
-    c = new_canvas()
-    blit(c, SIDE_TAIL, 0, 15)
-    blit(c, SIDE_BODY, 0, 2)
-    blit(c, SIDE_WING, 6, 7)
-    blit(c, ["KRRRRRK", "KKKKKKK"], 8, 28)
-    blit(c, ["KRRRRRK", "KKKKKKK"], 17, 28)
-    return c
-
-
-def front_frame(foot_l=(9, 25), foot_r=(17, 25), wing_dy=0, eyes=None, mouth=None, tail=True) -> list[list[str]]:
-    c = new_canvas()
-    blit(c, FRONT_WING_L, 1, 12 + wing_dy)
-    blit(c, FRONT_WING_L, 22, 12 + wing_dy, flip=True)
-    if tail:
-        blit(c, FRONT_TAIL, 21, 22)
-    blit(c, FRONT_FOOT, *foot_l)
-    blit(c, FRONT_FOOT, *foot_r)
-    blit(c, FRONT_BODY, 0, 0)
-    if eyes:
-        for e in eyes:
-            blit(c, e[2], e[0], e[1])
-    if mouth:
-        blit(c, mouth[2], mouth[0], mouth[1])
-    return c
-
-
-def front_sit() -> list[list[str]]:
-    c = new_canvas()
-    blit(c, FRONT_WING_L, 1, 14)
-    blit(c, FRONT_WING_L, 22, 14, flip=True)
-    blit(c, FRONT_TAIL, 21, 24)
-    blit(c, FRONT_BODY, 0, 2)
-    blit(c, ["KRRRRRK", "KKKKKKK"], 7, 27)
-    blit(c, ["KRRRRRK", "KKKKKKK"], 18, 27)
-    return c
-
-
-def dragon() -> dict[int, list[list[list[str]]]]:
-    side = [
-        side_frame(leg_back=(7, 25), leg_front=(20, 25), tail_dy=-1, wing_dy=-1),   # 걷기A
-        side_frame(),                                                                # 서기
-        side_frame(leg_back=(11, 25), leg_front=(16, 25), tail_dy=1, wing_dy=1),    # 걷기B
-        side_frame(mouth=SIDE_MOUTH_OPEN),                                           # 말하기(입 벌림)
-        side_frame(),                                                                # 말하기(입 닫음)
-        side_frame(eye=SIDE_EYE_CLOSED),                                             # 생각(눈 감음)
-        side_frame(eye=SIDE_EYE_UP),                                                 # 생각(위 봄)
-        side_sit(),                                                                  # 앉기
-    ]
-    front = [
-        front_frame(foot_l=(8, 25), foot_r=(18, 25), wing_dy=-1),
-        front_frame(),
-        front_frame(foot_l=(10, 25), foot_r=(16, 25), wing_dy=1),
-        front_frame(mouth=FRONT_MOUTH_OPEN),
-        front_frame(),
-        front_frame(eyes=FRONT_EYES_CLOSED),
-        front_frame(eyes=FRONT_EYES_UP),
-        front_sit(),
-    ]
-    return {0: front, 1: front, 2: side}
-
-
-
-# ══════════════════════════════════════════════════════════
-# 공통 몸통(12지지 동물). 머리 옆 (16,5)·앞 (8,4), 몸 옆 (0,15)·앞 (0,16), 발바닥은 31행.
-# ══════════════════════════════════════════════════════════
-G_SIDE_BODY = """
-...........KKKKKKKKKKKKK........
-.........KKRRRRRRRRRRRRRKKK.....
-........KRRRRRRRRRRRRRRRYYYK....
-........KRRRRRRRRRRRRRRRYYYYK...
-.......KRRRRRRRRRRRRRRRRYYYYYK..
-.......KRRRRRRRRRRRRRRRRYYYYYK..
-.......KRRRRRRRRRRRRRRRRYYYYYK..
-.......KRRRRRRRRRRRRRRRRYYYYYK..
-........KRRRRRRRRRRRRRRRYYYYK...
-.........KRRRRRRRRRRRRRRYYYK....
-..........KKRRRRRRRRRRRKKK......
-............KKKKKKKKKKK.........
-""".strip("\n").split("\n")
-
-G_SIDE_HEAD = """
-....KKKKKK....
-..KKRRRRRRKK..
-.KRRRRRRRRRRK.
-.KRRRPPRRRRRK.
-KRRRPRRRWWBRRK
-KRRRRRRRWBBRRK
-KRRRRRRRRRRRRK
-KRRRRRRRRRRRKK
-KRRRRRRRRRRKWK
-.KRRRRRRRRRKK.
-.KKRRRRRRRRK..
-...KKKKKKKK...
-""".strip("\n").split("\n")
-
-G_FRONT_BODY = """
-...........KKRRRRKK.............
-..........KRRYYYYRRK............
-.........KRRYYYYYYRRK...........
-........KRRRYYYYYYRRRK..........
-........KRRRYYYYYYRRRK..........
-........KRRRYYYYYYRRRK..........
-........KRRRYYYYYYRRRK..........
-........KRRRRYYYYRRRRK..........
-........KRRRRRRRRRRRRK..........
-.........KRRRRRRRRRRK...........
-..........KKRRRRRRKK............
-............KKKKKK..............
-""".strip("\n").split("\n")
-
-G_FRONT_HEAD = """
-.....KKKKKK.....
-...KKRRRRRRKK...
-..KRRRRRRRRRRK..
-.KRRPPRRRRRRRRK.
-KRRPWWBRRRWWBRRK
-KRRRWBBRRRWBBRRK
-KRRRRRRRRRRRRRRK
-KRRRRRRKKRRRRRRK
-KRRRRRRRRRRRRRRK
-.KRRRRKKKKRRRRK.
-.KKRRRRRRRRRRKK.
-...KKRRRRRRKK...
-.....KKKKKK.....
-""".strip("\n").split("\n")
-
-G_FRONT_FOOT = ["KRRRRK", "KRRRRK", "KRRRRK", "KKKKKK"]
-G_SIDE_FOLD = ["KRRRRRK", "KKKKKKK"]
-BIRD_LEG = [".KOK.", ".KOK.", ".KOK.", "KOOOK", "KKKKK"]
-BIRD_FOLD = ["KOOOK", "KKKKK"]
-
-SIDE_HEAD_POS, FRONT_HEAD_POS = (16, 5), (8, 4)
-SIDE_EYE, FRONT_EYES = (24, 9), [(12, 8), (18, 8)]
-DEF_SIDE_MOUTH = (26, 12, ["KKKK", "KWDDK", "KDDDK", "KKKK."])
-DEF_FRONT_MOUTH = (13, 12, ["KKKKKK", "KWWWWK", "KDDDDK", ".KKKK."])
-
-
-def P(part: str) -> list[str]:
-    return part.strip("\n").split("\n")
-
-
-# 동물 사양: 부품 = (격자, x, y[, flip]). before_* 는 머리/몸보다 먼저(뒤에 깔림), after_* 는 나중(위에 얹힘).
-ANIMALS: dict[str, dict] = {}
-
-ANIMALS["rat"] = dict(
-    side_before=[(P("""
-......K..
-.....KrK.
-....KrK..
-...KrK...
-..KrK....
-..KrK....
-..KrK....
-...KrK...
-....KrKK.
-.....KrrK
-"""), 0, 14), (P("""
-..KKK.
-.KRRRK
-KRRPRK
-KRPPRK
-.KRRRK
-..KKK.
-"""), 15, 2)],
-    side_after=[(P("""
-RKKK.
-RRRRK
-RRRBK
-KKKK.
-"""), 27, 9)],
-    side_mouth=(26, 13, ["KKKKK", "KWDDDK", "KKKKK."]),
-    front_before=[(P("""
-..KKK..
-.KRRRK.
-KRPPPRK
-KRPPPRK
-KRPPPRK
-.KRRRK.
-..KKK..
-"""), 4, 0), (P("""
-..KKK..
-.KRRRK.
-KRPPPRK
-KRPPPRK
-KRPPPRK
-.KRRRK.
-..KKK..
-"""), 21, 0), (P("""
-..K.
-.KrK
-.KrK
-KrK.
-KK..
-"""), 22, 20)],
-    front_after=[(["KBBK"], 14, 11), (["KKK"], 5, 10), (["KKK"], 5, 12), (["KKK"], 24, 10), (["KKK"], 24, 12)],
-)
-
-ANIMALS["ox"] = dict(
-    side_before=[(P("""
-....KK
-...KrK
-...KrK
-...KrK
-..KrK.
-..KrK.
-.KrrK.
-KrrrK.
-KrrK..
-KKK...
-"""), 2, 15), (P("""
-KK....
-KHHK..
-.KHHKK
-..KHHHK
-...KKK.
-"""), 18, 1), (P("""
-.KK.
-KRRK
-KRRK
-.KK.
-"""), 16, 6)],
-    side_after=[(P("""
-.KKKKK.
-KYYYYYK
-KYYYBYK
-KYYYYYK
-.KKKKK.
-"""), 24, 10)],
-    side_mouth=(24, 13, ["KYYYYYK", "KDDDDDK", ".KKKKK."]),
-    front_before=[(P("""
-KK......
-KHHK....
-.KHHKK..
-..KHHHK.
-...KKKKK
-"""), 3, 1), (P("""
-KK......
-KHHK....
-.KHHKK..
-..KHHHK.
-...KKKKK
-"""), 21, 1, True), (["KK.", "KRRK", "KRRK", ".KK."], 5, 7), (["KK.", "KRRK", "KRRK", ".KK."], 23, 7, True),
-                  (P("""
-..K.
-.KrK
-.KrK
-KrK.
-KK..
-"""), 23, 20)],
-    front_after=[(P("""
-.KKKKKKKK.
-KYYYYYYYYK
-KYYBYYBYYK
-KYYYYYYYYK
-.KKKKKKKK.
-"""), 11, 10)],
-    front_mouth=(11, 13, ["KYYYYYYYYK", "KYDDDDDDYK", ".KKKKKKKK."]),
-)
-
-ANIMALS["tiger"] = dict(
-    side_before=[(P("""
-..KKK....
-.KrMrK...
-.KrrrK...
-.KMrMK...
-..KrrK...
-..KrMrK..
-...KrrrK.
-....KMrrK
-.....Krrr
-......KKK
-"""), 0, 13), (["KKKK", "KRPRK", "KRPRK", ".KKK."], 16, 3)],
-    side_after=[(["MM", "MM", "MM"], 10, 16), (["MM", "MM", "MM", "M."], 14, 16), (["MM", "MM", "MM"], 18, 17),
-                (["M.M"], 20, 7), (["M.M"], 21, 6), (["YYYK", "YBYK", "YYYK"], 26, 10), (["MM"], 18, 9)],
-    front_before=[(["KKKK.", "KRPRK", "KRPRK", ".KKK."], 6, 2), (["KKKK.", "KRPRK", "KRPRK", ".KKK."], 22, 2, True),
-                  (P("""
-..KKK.
-.KrMrK
-KrKKrK
-KrK.KK
-KMK...
-.KrK..
-..Kr..
-"""), 23, 17)],
-    front_after=[(["M.M.M"], 13, 5), (["M...M"], 13, 6), (["MM", "MM"], 9, 18), (["MM", "MM"], 21, 18), (["MM", "MM"], 9, 21), (["MM", "MM"], 21, 21), (["M", "M"], 8, 24), (["M", "M"], 23, 24),
-                 (P("""
-.KYYYYK.
-KYYBBYYK
-KYYYYYYK
-.KKKKKK.
-"""), 12, 10)],
-    front_mouth=(12, 12, ["KYYYYYYK", "KWDDDDWK", ".KKKKKK."]),
-)
-
-ANIMALS["rabbit"] = dict(
-    side_before=[(P("""
-.KK.
-KRPK
-KRPK
-KRPK
-KRPK
-KRPK
-.KK.
-"""), 19, 0), (P("""
-.KK.
-KRPK
-KRPK
-KRPK
-KRPK
-KRPK
-.KK.
-"""), 24, 0), (["..KK.", ".KHHK", "KHHHK", ".KKK."], 5, 16)],
-    side_after=[(["KBK"], 28, 9), (["WW"], 27, 14)],
-    front_before=[(P("""
-.KK.
-KRPK
-KRPK
-KRPK
-KRPK
-KRPK
-KRRK
-.KK.
-"""), 9, 0), (P("""
-.KK.
-KRPK
-KRPK
-KRPK
-KRPK
-KRPK
-KRRK
-.KK.
-"""), 19, 0)],
-    front_after=[(["KBBK"], 14, 11), (["WW"], 15, 14)],
-    front_mouth=(13, 12, ["KKKKKK", "KWWWWK", "KDDDDK", ".KKKK."]),
-)
-
-ANIMALS["horse"] = dict(
-    side_before=[(P("""
-.....KK.
-....KMMK
-...KMMMK
-..KMMMMK
-.KMMMMK.
-.KMMMK..
-.KMMMK..
-..KMMK..
-..KMMK..
-...KK...
-"""), 2, 14), ([".K.", "KRK", "KRK", "KRK"], 23, 2)],
-    side_after=[(P("""
-KKK...
-RRRKK.
-RRRRRK
-RRRBRK
-RRRRRK
-RKKKK.
-"""), 26, 9), (P("""
-..KKK.
-.KMMMK
-KMMMMK
-KMMMK.
-KMMMK.
-KMMK..
-KMK...
-"""), 14, 2)],
-    side_mouth=(26, 13, ["RRRRRK", "KDDDDK", "KKKKK."]),
-    front_before=[([".K.", "KRK", "KRK", "KRK"], 8, 1), ([".K.", "KRK", "KRK", "KRK"], 21, 1),
-                  (P("""
-.....KK
-....KMMK
-...KMMMK
-..KMMMK.
-.KMMMK..
-.KMMK...
-..KK....
-"""), 19, 17)],
-    front_after=[(P("""
-..KKKKKKKK..
-.KMMMMMMMMK.
-KMMMMMMMMMMK
-KMMMKKKKMMMK
-.KMK....KMK.
-"""), 10, 2), (P("""
-.KKKKKKKK.
-KRRRRRRRRK
-KRBRRRRBRK
-KRRRRRRRRK
-.KRRKKRRK.
-..KKKKKK..
-"""), 11, 10)],
-    front_mouth=(11, 13, ["KRRRRRRRRK", ".KDDDDDDK.", "..KKKKKK.."]),
-)
-
-ANIMALS["goat"] = dict(
-    side_before=[([".KK.", "KHHK", "KHHK", ".KK."], 5, 16), (P("""
-..KKK.
-.KHHHK
-KHHKHK
-KHHKK.
-KHHK..
-.KK...
-"""), 17, 5), (["KK..", "KRRK", "KRRK", ".KKK", "..KK"], 15, 8)],
-    side_after=[(P("""
-..KK..KK..KK.
-.KHHKKHHKKHHK
-KHHHHHHHHHHHK
-.KHHHHHHHHHK.
-"""), 17, 3), (P("""
-..KK..KK..KK..KK.
-.KHHKKHHKKHHKKHHK
-KHHHHHHHHHHHHHHHK
-"""), 8, 13), (["KK", "YBK", "KK"], 28, 10)],
-    front_before=[(P("""
-..KKK.
-.KHHHK
-KHHKHK
-KHHKK.
-KHHK..
-.KK...
-"""), 3, 3), (P("""
-..KKK.
-.KHHHK
-KHHKHK
-KHHKK.
-KHHK..
-.KK...
-"""), 23, 3, True), (["KK.", "KRRK", "KRRK", "KRRK", ".KK."], 4, 8), (["KK.", "KRRK", "KRRK", "KRRK", ".KK."], 24, 8, True)],
-    front_after=[(P("""
-..KK..KK..KK..
-.KHHKKHHKKHHK.
-KHHHHHHHHHHHHK
-.KHHHHHHHHHHK.
-"""), 9, 2), (["KBBK"], 14, 11), (P("""
-..KK..KK..KK..KK.
-.KHHKKHHKKHHKKHHK
-KHHHHHHHHHHHHHHHK
-"""), 8, 15)],
-)
-
-ANIMALS["monkey"] = dict(
-    eye_bg="Y",
-    side_before=[(P("""
-...KKK...
-..KrrrK..
-.KrKKKrK.
-.KrK.KrK.
-.KrK..KrK
-..K...KrK
-......KrK
-......KrK
-.....KrK.
-.....KrK.
-"""), 0, 7), (["KKK.", "KRPRK", "KRPRK", ".KKK"], 16, 7)],
-    side_after=[(P("""
-..KKKKKK.
-.KYYYYYYK
-KYYYWWBYK
-KYYYWBBYK
-KYYYYYYYK
-KYYYYYBYK
-.KYYYYYYK
-..KKYYYKK
-....KKKK.
-"""), 21, 6)],
-    side_mouth=(24, 12, ["KYYYYK", "KDDDDK", "KKKKK."]),
-    front_before=[([".KKK.", "KRRRK", "KRPRK", "KRRRK", ".KKK."], 4, 7), ([".KKK.", "KRRRK", "KRPRK", "KRRRK", ".KKK."], 23, 7),
-                  (P("""
-..KKK.
-.KrrrK
-KrKKrK
-KrK.KK
-KrK...
-.KrK..
-..Kr..
-"""), 23, 17)],
-    front_after=[(P("""
-..KKKKKKKK..
-.KYYYYYYYYK.
-KYYYYYYYYYYK
-KYYYYYYYYYYK
-KYYYYYYYYYYK
-KYYYYBBYYYYK
-.KYYYYYYYYK.
-..KYYKKYYK..
-...KKKKKK...
-"""), 10, 6)],
-    front_mouth=(12, 12, ["KYYYYYYK", "KWDDDDWK", ".KKKKKK."]),
-)
-
-ANIMALS["rooster"] = dict(
-    legs="bird",
-    side_before=[(P("""
-.....KK...
-....KMMK..
-...KMMK...
-..KMMKKK..
-..KMMKMMK.
-.KMMKMMK..
-.KMMMMKK..
-..KMMMMK..
-...KKMMK..
-.....KMMK.
-......KKK.
-"""), 2, 9)],
-    side_after=[(P("""
-.K.K.K.
-KOKOKOK
-KOOOOOK
-.KOOOK.
-..KKK..
-"""), 19, 0), ([".KK.", "KOOK", ".KOK", "..K."], 28, 8), (["KK", "KrK", "KrK", ".K"], 27, 12),
-                (P("""
-KKKKKKK..
-KMMMMMMK.
-.KMMMMMMK
-..KMMMMK.
-...KKKK..
-"""), 11, 17)],
-    side_mouth=(27, 8, [".KKK", "KOOOK", "KDDK.", "KOOK.", ".KK."]),
-    front_before=[(P("""
-..K.K.K..
-.KOKOKOK.
-KOOOOOOOK
-.KOOOOOK.
-..KKKKK..
-"""), 12, 0), (P("""
-KK....
-KMMK..
-KMMMK.
-KMMMMK
-.KMMMK
-..KKK.
-"""), 4, 17), (P("""
-KK....
-KMMK..
-KMMMK.
-KMMMMK
-.KMMMK
-..KKK.
-"""), 22, 17, True)],
-    front_after=[(["KKKK", "KOOK", ".KK."], 14, 10), (["KrrK", ".KK."], 14, 13)],
-    front_mouth=(13, 10, ["KKKKKK", "KOODOK", "KDDDDK", ".KKKK."]),
-)
-
-ANIMALS["dog"] = dict(
-    side_before=[(P("""
-..KKK..
-.KrrrK.
-KrKKrK.
-KrK.KrK
-.K..KrK
-....KrK
-....KrK
-...KrK.
-"""), 2, 11), (P("""
-KKKK.
-KRRRK
-KRRRK
-KRRRK
-.KRRK
-.KRRK
-..KK.
-"""), 15, 4)],
-    side_after=[(["BBK", "BBK"], 28, 9), (["KPPK", ".KPK", "..K."], 26, 13)],
-    front_before=[(P("""
-KKKK.
-KRRRK
-KRRRK
-KRRRK
-KRRRK
-.KRRK
-.KRRK
-..KK.
-"""), 4, 5), (P("""
-KKKK.
-KRRRK
-KRRRK
-KRRRK
-KRRRK
-.KRRK
-.KRRK
-..KK.
-"""), 23, 5, True), (P("""
-..KKK.
-.KrrrK
-KrKKrK
-KrK.KK
-KrK...
-.KrK..
-..Kr..
-"""), 23, 17)],
-    front_after=[(["KBBK"], 14, 11), (["KPPK", ".KK."], 14, 14)],
-)
-
-ANIMALS["pig"] = dict(
-    side_before=[(P("""
-..KKK.
-.KrrrK
-.KrKrK
-..KKrK
-...KrK
-"""), 3, 14), (["KKK..", "KRRK.", "KRRRK", ".KRRK", "..KK."], 17, 2)],
-    side_after=[(P("""
-KKKK.
-KYYYK
-KYBYK
-KYYYK
-KKKK.
-"""), 27, 9)],
-    side_mouth=(26, 13, ["KKKKK", "KDDDDK", ".KKKK."]),
-    front_before=[(["KKK..", "KRRK.", "KRRRK", ".KRRK", "..KK."], 5, 2), (["KKK..", "KRRK.", "KRRRK", ".KRRK", "..KK."], 22, 2, True),
-                  (["..KKK.", ".KrrrK", ".KrKrK", "..KKrK", "...KrK"], 22, 20)],
-    front_after=[(P("""
-.KKKKKKKK.
-KYYYYYYYYK
-KYYBYYBYYK
-KYYYYYYYYK
-.KKKKKKKK.
-"""), 11, 9)],
-    front_mouth=(13, 13, ["KKKKKK", "KDDDDK", ".KKKK."]),
-)
-
-
-def _parts(c, lst):
-    for it in lst:
-        g, x, y = it[0], it[1], it[2]
-        blit(c, g, x, y, flip=(len(it) > 3 and it[3]))
-
-
-def g_side(spec: dict, legs=((9, 26), (19, 26)), dy=0, eye=None, mouth=None, sit=False) -> list[list[str]]:
-    c = new_canvas()
-    bird = spec.get("legs") == "bird"
-    leg = BIRD_LEG if bird else SIDE_LEG
-    off = [(x, y + dy) for x, y in legs]
-    _parts(c, [(g, x, y + dy) + tuple(it[3:]) for it in spec.get("side_before", []) for g, x, y in [it[:3]]])
+def dragon_side(leg=0, wing=0, tail=0, mouth_open=False, eyes="open", sit=False) -> Canvas:
+    """오른쪽 보기."""
+    c = Canvas()
+    dy = 2 if sit else 0
+    # 꼬리(왼쪽으로 길게, 끝 화살촉)
+    tail_pts = [(14, 34 + dy), (8, 30 + dy + tail), (3, 22 + dy + tail), (5, 21 + dy + tail), (10, 28 + dy + tail), (15, 31 + dy)]
+    c.part(Canvas.mask_poly(tail_pts), fill="r", shade="D", hi="R", shade_w=1)
+    c.part(Canvas.mask_poly([(1, 23 + dy + tail), (5, 17 + dy + tail), (8, 23 + dy + tail), (5, 21 + dy + tail)]), fill="O", shade="y", hi="Y", shade_w=1)
+    # 뒷다리(멀리, 어둡게)
     if not sit:
-        blit(c, leg, *off[0])
-    blit(c, G_SIDE_BODY, 0, 15 + dy)
-    blit(c, G_SIDE_HEAD, SIDE_HEAD_POS[0], SIDE_HEAD_POS[1] + dy)
-    _parts(c, [(g, x, y + dy) + tuple(it[3:]) for it in spec.get("side_after", []) for g, x, y in [it[:3]]])
+        c.part(Canvas.mask_rect(15 - leg, 37, 20 - leg, 44), fill="r", shade="D", hi="R", shade_w=1)
+        c.part(Canvas.mask_ellipse(18 - leg, 44.5, 4.0, 1.8), fill="r", shade="D", hi="R", shade_w=1)
+    # 몸통
+    body = Canvas.mask_ellipse(23, 34 + dy, 12, 9)
+    c.part(body, fill="R", shade="r", deep="D", hi="P", shade_w=2)
+    belly = Canvas.mask_ellipse(27, 37 + dy, 8, 5.5)
+    c.part(belly, fill="Y", shade="y", hi="W", outline_on=False, shade_w=2)
+    for y in range(33 + dy, 43 + dy, 3):
+        for x in range(19, 36):
+            if (x, y) in belly and (x, y + 1) in belly: c.put(x, y, "y")
+    # 날개(몸 위)
+    wp = [(18, 29 + dy), (8, 15 + dy + wing), (12, 13 + dy + wing), (17, 20 + dy + wing), (19, 11 + dy + wing), (22, 21 + dy + wing), (27, 16 + dy + wing), (27, 28 + dy)]
+    c.part(Canvas.mask_poly(wp), fill="M", shade="D", hi="r", shade_w=1)
+    for (x0, y0, x1, y1) in [(18, 28 + dy, 11, 16 + dy + wing), (18, 28 + dy, 19, 13 + dy + wing), (18, 28 + dy, 26, 18 + dy + wing)]:  # 날개 뼈
+        n = max(abs(x1 - x0), abs(y1 - y0))
+        for t in range(n + 1):
+            x = round(x0 + (x1 - x0) * t / n); y = round(y0 + (y1 - y0) * t / n)
+            if c.get(x, y) in ("M", "D", "r"): c.put(x, y, "K")
+    # 앞다리(가까이)
     if sit:
-        fold = BIRD_FOLD if bird else G_SIDE_FOLD
-        blit(c, fold, 10, 30); blit(c, fold, 18, 30)
+        c.part(Canvas.mask_ellipse(24, 43.5, 6, 2.2), fill="R", shade="r", hi="P", shade_w=1)
+        c.part(Canvas.mask_ellipse(33, 43.5, 5, 2.0), fill="R", shade="r", hi="P", shade_w=1)
     else:
-        blit(c, leg, *off[1])
-    bg = spec.get("eye_bg", "R")
-    ex, ey = SIDE_EYE[0], SIDE_EYE[1] + dy
-    if eye == "closed":
-        blit(c, [bg * 3, "KKK"], ex, ey)
-    elif eye == "up":
-        blit(c, ["WBB", "WWB"], ex, ey)
-    if mouth:
-        mx, my, g = spec.get("side_mouth", DEF_SIDE_MOUTH)
-        blit(c, g, mx, my + dy)
+        c.part(Canvas.mask_rect(27 + leg, 37, 32 + leg, 44), fill="R", shade="r", hi="P", shade_w=1)
+        c.part(Canvas.mask_ellipse(30 + leg, 44.5, 4.2, 1.8), fill="R", shade="r", hi="P", shade_w=1)
+        for t in range(3): c.put(28 + leg + t * 2, 46, "K")
+    # 머리(오른쪽 위) + 앞으로 튀어나온 주둥이
+    head = Canvas.mask_ellipse(30, 18 + dy, 10.5, 9.5) | Canvas.mask_ellipse(39.5, 22 + dy, 6.5, 4.5)
+    c.part(head, fill="R", shade="r", deep="D", hi="P", shade_w=2)
+    c.put(44, 20 + dy, "K")  # 콧구멍
+    # 뿔 두 개(뒤로 눕힘)
+    for hx, hy in ((25, 10 + dy), (30, 9 + dy)):
+        c.part(Canvas.mask_poly([(hx, hy + 2), (hx - 5, hy - 4), (hx + 2, hy + 1)]), fill="H", shade="h", hi="W", shade_w=1)
+    # 눈(하나, 오른쪽 봄) — 머리 앞쪽 위
+    look = (1, 0) if eyes != "up" else (1, -1)
+    eye(c, 33, 14 + dy, look=look, closed=(eyes == "closed"))
+    cheeks(c, 28, 28, 22 + dy)
+    mouth(c, 37, 44, 25 + dy, open_=mouth_open, depth=2)
     return c
 
 
-def g_front(spec: dict, feet=((9, 28), (17, 28)), dy=0, eyes=None, mouth=None, sit=False) -> list[list[str]]:
-    c = new_canvas()
-    bird = spec.get("legs") == "bird"
-    _parts(c, [(g, x, y + dy) + tuple(it[3:]) for it in spec.get("front_before", []) for g, x, y in [it[:3]]])
-    if sit:
-        fold = BIRD_FOLD if bird else G_SIDE_FOLD
-        blit(c, fold, 7, 30); blit(c, fold, 18, 30)
-    else:
-        foot = [".KOK.", ".KOK.", "KOOOK", "KKKKK"] if bird else G_FRONT_FOOT
-        for x, y in feet:
-            blit(c, foot, x, y + dy)
-    blit(c, G_FRONT_BODY, 0, 16 + dy)
-    blit(c, G_FRONT_HEAD, FRONT_HEAD_POS[0], FRONT_HEAD_POS[1] + dy)
-    _parts(c, [(g, x, y + dy) + tuple(it[3:]) for it in spec.get("front_after", []) for g, x, y in [it[:3]]])
-    bg = spec.get("eye_bg", "R")
-    for i, (ex, ey) in enumerate(FRONT_EYES):
-        ey += dy
-        if eyes == "closed":
-            blit(c, [bg * 3, "KKK"], ex, ey)
-        elif eyes == "up":
-            blit(c, ["WBB", "WWW"] if i == 0 else ["BBW", "WWW"], ex, ey)
-        elif bg != "R":
-            blit(c, ["WWB", "WBB"], ex, ey)
-    if mouth:
-        mx, my, g = spec.get("front_mouth", DEF_FRONT_MOUTH)
-        blit(c, g, mx, my + dy)
-    return c
-
-
-def generic_animal(name: str) -> dict[int, list[list[list[str]]]]:
-    spec = ANIMALS[name]
-    bird = spec.get("legs") == "bird"
-    if bird:
-        stand, wa, wb = ((12, 27), (17, 27)), ((10, 27), (19, 27)), ((14, 27), (15, 27))
-    else:
-        stand, wa, wb = ((9, 26), (19, 26)), ((7, 26), (21, 26)), ((11, 26), (17, 26))
-    side = [g_side(spec, legs=wa), g_side(spec, legs=stand), g_side(spec, legs=wb),
-            g_side(spec, legs=stand, mouth=True), g_side(spec, legs=stand),
-            g_side(spec, legs=stand, eye="closed"), g_side(spec, legs=stand, eye="up"),
-            g_side(spec, legs=stand, dy=2, sit=True)]
-    fs, fa, fb = ((9, 28), (17, 28)), ((8, 28), (18, 28)), ((10, 28), (16, 28))
-    front = [g_front(spec, feet=fa), g_front(spec, feet=fs), g_front(spec, feet=fb),
-             g_front(spec, feet=fs, mouth=True), g_front(spec, feet=fs),
-             g_front(spec, feet=fs, eyes="closed"), g_front(spec, feet=fs, eyes="up"),
-             g_front(spec, feet=fs, dy=2, sit=True)]
+def dragon() -> dict[int, list[Canvas]]:
+    front = [dragon_front(leg=2, wing=-1), dragon_front(), dragon_front(leg=-2, wing=1),
+             dragon_front(mouth_open=True), dragon_front(), dragon_front(eyes="closed"), dragon_front(eyes="up"), dragon_front(sit=True)]
+    side = [dragon_side(leg=3, wing=-2, tail=-1), dragon_side(), dragon_side(leg=-3, wing=2, tail=1),
+            dragon_side(mouth_open=True), dragon_side(), dragon_side(eyes="closed"), dragon_side(eyes="up"), dragon_side(sit=True)]
     return {0: front, 1: front, 2: side}
 
 
-# ── 뱀: 다리 없음, 꿈틀 2프레임, 앉기는 똬리 ─────────────
-SNAKE_SIDE = P("""
-................................
-................................
-................................
-................................
-................................
-.......................KKKKK....
-......................KRRRRRK...
-.....................KRRWBRRRK..
-.....................KRRRRRRRRK.
-.....................KRRRRRRKKK.
-.....................KRRRRRKK.PP
-......................KRRRRK..P.
-......................KRRRRK....
-......................KYYRRK....
-......................KYYRRK....
-......................KYYRRK....
-......................KYYRRK....
-......................KYYRRK....
-......................KYYRRK....
-......................KYYRRK....
-......KKKKK...........KYYRRK....
-....KKRRRRRKK.........KYYRRK....
-...KRRRRRRRRRKK......KKYYRRK....
-..KRRRRYYRRRRRKK....KKYYRRRK....
-.KRRRRYYYYRRRRRRKKKKKYYRRRK.....
-.KRRRYYYYYYRRRRRRRRRRYYRRRK.....
-.KRRRYYYYYYYRRRRRRRRYYYRRK......
-.KRRRRYYYYYYYYYYYYYYYYRRK.......
-..KRRRRRYYYYYYYYYYYYRRRK........
-...KKRRRRRRRRRRRRRRRRKK.........
-.....KKKKKKKKKKKKKKKK...........
-................................
-""")
-SNAKE_FRONT = P("""
-................................
-................................
-................................
-................................
-................................
-...........KKKKKKK..............
-.........KKRRRRRRRKK............
-........KRRRRRRRRRRRK...........
-.......KRRWWBRRRWWBRRK..........
-.......KRRWBBRRRWBBRRK..........
-.......KRRRRRRRRRRRRRK..........
-........KRRRRKKKKRRRK...........
-.........KRRRRRRRRRK............
-..........KKRRRRRKK.............
-...........KRRRRRK..............
-...........KRRRRRK..............
-...........KYYRRRK..............
-...........KYYRRRK..............
-...........KYYRRRK..............
-...........KYYRRRK..............
-...........KYYRRRK..............
-..........KKYYRRRKK.............
-......KKKKKRRRRRRRRKKKKK........
-....KKRRRRRRRRRRRRRRRRRRKK......
-...KRRRRRRRRRYYRRRRRRRRRRRK.....
-..KRRRRRRRRKYYYYKRRRRRRRRRRK....
-..KRRRYYYYYYYYYYYYYYYYRRRRRK....
-..KRRRRYYYYYYYYYYYYYYYRRRRRK....
-...KRRRRRRRRRRRRRRRRRRRRRRK.....
-....KKRRRRRRRRRRRRRRRRRRKK......
-......KKKKKKKKKKKKKKKKKK........
-................................
-""")
-SNAKE_COIL = P("""
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-...........KKKKKKK..............
-.........KKRRRRRRRKK............
-........KRRRRRRRRRRRK...........
-.......KRRWWBRRRWWBRRK..........
-.......KRRWBBRRRWBBRRK..........
-.......KRRRRRRRRRRRRRK..........
-........KRRRRKKKKRRRK...........
-.........KRRRRRRRRRK............
-..........KKRRRRRKK.............
-.......KKKKKRRRRRKKKKK..........
-.....KKRRRRRRRRRRRRRRRKK........
-....KRRRRRRRRRRRRRRRRRRRK.......
-...KRRRRRRRRRRRRRRRRRRRRRK......
-..KRRRRRRKKKKKKKKKKKRRRRRRK.....
-..KRRRRRKYYYYYYYYYYYKRRRRRK.....
-..KRRRRRRKKKKKKKKKKKRRRRRRK.....
-..KRRRYYYYYYYYYYYYYYYYYRRRK.....
-...KRRRRRRRRRRRRRRRRRRRRRK......
-....KKRRRRRRRRRRRRRRRRRKK.......
-......KKKKKKKKKKKKKKKKK.........
-................................
-""")
+CHARACTERS = {"dragon": dragon}
 
 
-def _shift_rows(grid: list[str], y0: int, y1: int, dx: int) -> list[str]:
-    out = []
-    for i, row in enumerate(grid):
-        if y0 <= i <= y1:
-            row = ("." * dx + row[:-dx]) if dx > 0 else (row[-dx:] + "." * (-dx))
-        out.append(row)
-    return out
+def load_animal_modules() -> None:
+    """scripts/animals/<name>.py 의 build() 를 CHARACTERS 에 등록. 여러 사람이 동물을 나눠 그릴 때 파일 충돌을 피한다."""
+    import importlib.util
+    d = Path(__file__).resolve().parent / "animals"
+    if not d.exists(): return
+    for f in sorted(d.glob("*.py")):
+        if f.name.startswith("_"): continue
+        try:
+            spec = importlib.util.spec_from_file_location("animals." + f.stem, f)
+            mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+            if hasattr(mod, "build"): CHARACTERS[f.stem] = mod.build
+        except Exception as e:  # 작성 중인 모듈은 건너뜀
+            print(f"warn: animals/{f.name} 로드 실패: {type(e).__name__}: {e}", file=sys.stderr)
 
 
-def snake() -> dict[int, list[list[list[str]]]]:
-    def canvas(grid):
-        c = new_canvas(); blit(c, grid, 0, 1); return c
-    base = SNAKE_SIDE
-    wa = _shift_rows(base, 20, 30, -1)
-    wb = _shift_rows(base, 20, 30, 1)
-    side = [canvas(wa), canvas(base), canvas(wb)]
-    m = canvas(base); blit(m, [".KKKK", "KDDDDK", "KKKKK"], 25, 10); side.append(m)
-    side.append(canvas(base))
-    e = canvas(base); blit(e, ["RRR", "KKK"], 24, 8); side.append(e)
-    u = canvas(base); blit(u, ["WBB", "WWB"], 24, 8); side.append(u)
-    side.append(canvas(SNAKE_COIL))
-    fb = SNAKE_FRONT
-    fa = _shift_rows(fb, 22, 30, -1); fc = _shift_rows(fb, 22, 30, 1)
-    front = [canvas(fa), canvas(fb), canvas(fc)]
-    m = canvas(fb); blit(m, ["KKKKKK", "KWDDWK", ".KKKK."], 12, 12); blit(m, [".P.P.", "..P.."], 13, 15); front.append(m)
-    front.append(canvas(fb))
-    e = canvas(fb); blit(e, ["RRR", "KKK"], 10, 9); blit(e, ["RRR", "KKK"], 16, 9); front.append(e)
-    u = canvas(fb); blit(u, ["WBB", "WWW"], 10, 9); blit(u, ["BBW", "WWW"], 16, 9); front.append(u)
-    front.append(canvas(SNAKE_COIL))
-    return {0: front, 1: front, 2: side}
+load_animal_modules()
 
 
-BRANCH_ANIMAL = {"子": "rat", "丑": "ox", "寅": "tiger", "卯": "rabbit", "辰": "dragon", "巳": "snake",
-                 "午": "horse", "未": "goat", "申": "monkey", "酉": "rooster", "戌": "dog", "亥": "pig"}
-ANIMAL_KO = {"rat": "쥐", "ox": "소", "tiger": "호랑이", "rabbit": "토끼", "dragon": "용", "snake": "뱀",
-             "horse": "말", "goat": "양", "monkey": "원숭이", "rooster": "닭", "dog": "개", "pig": "돼지"}
-
-CHARACTERS = {"dragon": dragon, "snake": snake}
-for _n in ANIMALS:
-    CHARACTERS[_n] = (lambda n: (lambda: generic_animal(n)))(_n)
-ORDER = [BRANCH_ANIMAL[b] for b in "子丑寅卯辰巳午未申酉戌亥"]
-
-# ── 오행 팔레트(기본 = 火 붉은 계열). 키는 PAL hex ─────────
-def _hex(rgb): return "#%02x%02x%02x" % rgb
+# ── 오행 팔레트(기본 火색 키 → 오행 색) ───────────────────
 ELEMENT_PALETTES = {
     "fire": {},
-    "wood": {"K": "#163d1f", "R": "#3fa65b", "r": "#2b7d43", "P": "#7fd08a", "Y": "#f2e3a0", "y": "#d6c37a",
-             "M": "#1f5f31", "O": "#f2b632", "D": "#1b4a26"},
-    "earth": {"K": "#4a2e10", "R": "#e3b341", "r": "#b8862b", "P": "#f3d07a", "Y": "#fbeec9", "y": "#e4d4a6",
-              "M": "#8a5a1c", "O": "#e0702a", "H": "#fff4dc", "h": "#d8c39a", "D": "#6b4512"},
-    "metal": {"K": "#3a3a40", "R": "#e9e9ec", "r": "#b9b9c2", "P": "#ffffff", "Y": "#c9ccd6", "y": "#a9adb8",
-              "M": "#8c8f9a", "O": "#f0b840", "H": "#f6f0dc", "h": "#cfc4a8", "D": "#5a5a66"},
-    "water": {"K": "#0d0f1c", "R": "#2b3350", "r": "#1b2238", "P": "#4a5578", "Y": "#8fa3c8", "y": "#6f84a8",
-              "M": "#4f5d85", "O": "#f2a93b", "H": "#e8e4d6", "h": "#b8b3a3", "D": "#0a0c18"},
+    "wood": {"K": (22, 61, 31), "R": (63, 166, 91), "r": (43, 125, 67), "D": (29, 90, 47), "P": (124, 207, 138), "M": (31, 90, 51)},
+    "earth": {"K": (74, 46, 16), "R": (227, 179, 65), "r": (184, 134, 43), "D": (138, 95, 26), "P": (243, 212, 122), "M": (168, 115, 31), "Y": (251, 238, 201), "y": (214, 190, 140)},
+    "metal": {"K": (58, 58, 64), "R": (233, 233, 236), "r": (185, 185, 194), "D": (142, 142, 154), "P": (255, 255, 255), "M": (169, 169, 180), "Y": (201, 204, 214), "y": (160, 164, 176)},
+    "water": {"K": (13, 15, 28), "R": (43, 51, 80), "r": (27, 34, 56), "D": (16, 21, 42), "P": (76, 90, 132), "M": (58, 70, 104), "Y": (143, 163, 200), "y": (108, 127, 163)},
 }
-STEM_ELEMENT = dict(zip("甲乙丙丁戊己庚辛壬癸", ["wood", "wood", "fire", "fire", "earth", "earth", "metal", "metal", "water", "water"]))
+STEM_ELEMENT = {"甲": "wood", "乙": "wood", "丙": "fire", "丁": "fire", "戊": "earth", "己": "earth", "庚": "metal", "辛": "metal", "壬": "water", "癸": "water"}
+BRANCH_ANIMAL = dict(zip("子丑寅卯辰巳午未申酉戌亥", ["rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "goat", "monkey", "rooster", "dog", "pig"]))
+ANIMAL_KO = dict(zip(["rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "goat", "monkey", "rooster", "dog", "pig"],
+                     ["쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지"]))
 
 
-def palettes_json() -> dict:
-    out = {}
-    for el, ov in ELEMENT_PALETTES.items():
-        out[el] = {_hex(rgb): ov.get(ch, _hex(rgb)) for ch, rgb in PAL.items()}
-    return out
+def hexs(c): return "#%02x%02x%02x" % c
 
 
-def recolor(img: Image.Image, table: dict[str, str]) -> Image.Image:
-    def rgb(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-    t = {rgb(k): rgb(v) for k, v in table.items()}
+def write_palettes(path: Path) -> None:
+    out = {"_doc": "기본(火) 팔레트 hex → 오행별 hex. 앱(Sprite.swift)과 zoo 가 런타임에 치환한다. 키에 없는 색은 그대로.",
+           "stem_element": STEM_ELEMENT, "branch_animal": BRANCH_ANIMAL, "animal_ko": ANIMAL_KO}
+    for el, table in ELEMENT_PALETTES.items():
+        out[el] = {hexs(PAL[k]): hexs(table.get(k, PAL[k])) for k in PAL}
+    path.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+def recolor(img: Image.Image, element: str) -> Image.Image:
+    table = {PAL[k] + (255,): v + (255,) for k, v in ELEMENT_PALETTES.get(element, {}).items()}
+    if not table: return img.copy()
     out = img.copy(); px = out.load()
     for y in range(out.height):
         for x in range(out.width):
-            r, g, b, a = px[x, y]
-            if a and (r, g, b) in t:
-                px[x, y] = t[(r, g, b)] + (a,)
+            p = px[x, y]
+            if p in table: px[x, y] = table[p]
     return out
 
 
-def zoo(sheets: dict[str, Image.Image], scale: int = 6) -> Image.Image:
-    """12동물 × 5오행: 앞모습 서기(위)·옆모습 서기(아래)."""
-    pal = palettes_json(); els = ["wood", "fire", "earth", "metal", "water"]
-    W, H = CELL * scale, CELL * scale
-    img = Image.new("RGBA", (W * len(els), H * 2 * len(ORDER)), (235, 235, 235, 255))
-    for i, name in enumerate(ORDER):
+def zoo(sheets: dict[str, Image.Image], scale: int = 3) -> Image.Image:
+    """동물 × 오행: 앞모습 서기·옆모습 서기 두 줄씩."""
+    order = [a for a in BRANCH_ANIMAL.values() if a in sheets]
+    els = list(ELEMENT_PALETTES)
+    W = CELL * scale * len(els); H = CELL * scale * 2 * len(order)
+    out = Image.new("RGBA", (W, H), (236, 236, 232, 255))
+    for i, a in enumerate(order):
         for j, el in enumerate(els):
-            sh = recolor(sheets[name], pal[el])
-            f = sh.crop((CELL, 0, CELL * 2, CELL)).resize((W, H), Image.NEAREST)
-            s = sh.crop((CELL, CELL * 2, CELL * 2, CELL * 3)).resize((W, H), Image.NEAREST)
-            img.alpha_composite(f, (j * W, i * 2 * H)); img.alpha_composite(s, (j * W, i * 2 * H + H))
-    return img
+            sh = recolor(sheets[a], el)
+            for k, (row, col) in enumerate(((0, 1), (2, 1))):
+                cell = sh.crop((col * CELL, row * CELL, col * CELL + CELL, row * CELL + CELL)).resize((CELL * scale, CELL * scale), Image.NEAREST)
+                out.alpha_composite(cell, (j * CELL * scale, (i * 2 + k) * CELL * scale))
+    return out
 
 
-def render(frames: dict[int, list[list[list[str]]]]) -> Image.Image:
-    img = Image.new("RGBA", (CELL * COLS, CELL * ROWS), (0, 0, 0, 0))
-    px = img.load()
+# ── 출력 ─────────────────────────────────────────────────
+def render(frames: dict[int, list[Canvas]]) -> Image.Image:
+    img = Image.new("RGBA", (CELL * COLS, CELL * ROWS), (0, 0, 0, 0)); px = img.load()
     for row, lst in frames.items():
-        for col, canvas in enumerate(lst):
+        for col, cv in enumerate(lst):
             for y in range(CELL):
                 for x in range(CELL):
-                    ch = canvas[y][x]
-                    if ch != ".":
-                        px[col * CELL + x, row * CELL + y] = PAL[ch] + (255,)
+                    k = cv.g[y][x]
+                    if k != ".": px[col * CELL + x, row * CELL + y] = PAL[k] + (255,)
     return img
 
 
-def preview(img: Image.Image, scale: int = 6) -> Image.Image:
+def preview(img: Image.Image, scale: int = 4) -> Image.Image:
     big = img.resize((img.width * scale, img.height * scale), Image.NEAREST)
-    bg = Image.new("RGBA", big.size, (235, 235, 235, 255))
-    bg.alpha_composite(big)
+    bg = Image.new("RGBA", big.size, (236, 236, 232, 255)); bg.alpha_composite(big)
     d = ImageDraw.Draw(bg)
-    for c in range(1, COLS):
-        d.line([(c * CELL * scale, 0), (c * CELL * scale, bg.height)], fill=(200, 200, 200, 255))
-    for r in range(1, ROWS):
-        d.line([(0, r * CELL * scale), (bg.width, r * CELL * scale)], fill=(200, 200, 200, 255))
+    for cc in range(1, COLS): d.line([(cc * CELL * scale, 0), (cc * CELL * scale, bg.height)], fill=(205, 205, 200, 255))
+    for r in range(1, ROWS): d.line([(0, r * CELL * scale), (bg.width, r * CELL * scale)], fill=(205, 205, 200, 255))
     return bg
 
 
-
 def main() -> int:
-    import json
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    names = ORDER if "--all" in sys.argv else [args[0] if args else "dragon"]
-    (ROOT / "data/sprites").mkdir(parents=True, exist_ok=True)
+    names = list(CHARACTERS) if "--all" in sys.argv else (args or ["dragon"])
+    out_dir = ROOT / "data/sprites"; out_dir.mkdir(parents=True, exist_ok=True)
     sheets = {}
     for name in names:
-        img = render(CHARACTERS[name]())
-        out = ROOT / "data/sprites" / f"{name}.png"
-        img.save(out); sheets[name] = img
-        print("wrote", out, img.size)
+        img = render(CHARACTERS[name]()); sheets[name] = img
+        out = out_dir / f"{name}.png"; img.save(out); print("wrote", out, img.size)
         if "--preview" in sys.argv:
-            p = ROOT / "out" / f"sprite-{name}-preview.png"
-            preview(img).save(p); print("wrote", p)
+            p = ROOT / "out" / f"sprite2-{name}-preview.png"; preview(img).save(p); print("wrote", p)
     if "--all" in sys.argv:
-        pj = ROOT / "data/sprites/palettes.json"
-        pj.write_text(json.dumps({"_doc": "천간 오행별 색 치환표. 키는 기본(火) 팔레트 hex, 값은 바꿀 hex. 甲乙 wood·丙丁 fire·戊己 earth·庚辛 metal·壬癸 water.",
-                                  "stem_element": STEM_ELEMENT, "branch_animal": BRANCH_ANIMAL, "animal_ko": ANIMAL_KO,
-                                  **palettes_json()}, ensure_ascii=False, indent=1) + "\n")
-        print("wrote", pj)
-        if "--preview" in sys.argv:
-            z = ROOT / "out/sprite-zoo.png"; zoo(sheets).save(z); print("wrote", z)
+        write_palettes(out_dir / "palettes.json"); print("wrote", out_dir / "palettes.json")
+        z = ROOT / "out" / "sprite-zoo.png"; zoo(sheets).save(z); print("wrote", z, "animals", len(sheets))
     return 0
 
 

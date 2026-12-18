@@ -13,3 +13,5 @@ __pycache__/
 .DS_Store
 # 세션 작업 노트(로컬 전용)
 HANDOFF.md
+# 옛 버전 보관(로컬 전용)
+archive/
