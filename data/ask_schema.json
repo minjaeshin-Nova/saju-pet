@@ -1,0 +1,1 @@
+{"type":"object","properties":{"answer":{"type":"string"},"mood":{"type":"string","enum":["good","neutral","caution"]},"dates_used":{"type":"array","items":{"type":"string"}}},"required":["answer","mood","dates_used"],"additionalProperties":false}

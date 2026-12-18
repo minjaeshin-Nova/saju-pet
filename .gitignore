@@ -1,0 +1,15 @@
+# 개인정보·개인 기록 — 절대 올리지 않음
+data/natal.json
+data/periods.json
+data/feedback.csv
+data/notes.json
+data/pet-state.json
+out/
+# 빌드·환경
+.venv/
+pet/.build/
+__pycache__/
+*.pyc
+.DS_Store
+# 세션 작업 노트(로컬 전용)
+HANDOFF.md

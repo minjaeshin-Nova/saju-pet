@@ -1,0 +1,244 @@
+"""펫에게 말 걸기: 질문 → claude -p(구조화 출력) → {answer, mood}.
+입력: stdin JSON {"question": str, "history": [{"q": str, "a": str}]} 또는 --question.
+프롬프트엔 원국 간지(네 기둥)·대운·희기·일진 평가(오늘부터 8일 + 질문에 나온 날짜·기간)·캘린더 맥락·메모·최근 대화가 들어가고
+생년월일시는 들어가지 않는다(assert_no_leak). 질문에 남의 생년월일이 있으면 그 사람 일주를 계산해 궁합 맥락으로 넣고, 기록엔 가린다.
+로컬 명령: 「기억해 …」「메모 …」 → data/notes.json 저장, 「메모 지워」「잊어」 → 비움, 「메모 보여줘」."""
+from __future__ import annotations
+import argparse, datetime as dt, json, re, subprocess, sys, time
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from manseryeok import (natal_chart, current_dayun, ganji_ko, ELEM_KO, STEMS, BRANCHES, STEM_KO, BRANCH_KO, STEM_ELEM, sipsin, profile)
+from relations import branch_relations
+from daily_rules import evaluate
+from dates_ko import parse as parse_dates
+from writer import assert_no_leak, CLAUDE, MODEL
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "out"; DATA = ROOT / "data"
+LOG = OUT / "ask.log"; NOTES = DATA / "notes.json"
+MAX_ANSWER = 300
+HISTORY_KEEP = 6
+NOTE_KEEP_DAYS = 45
+BIRTH_RE = re.compile(r"(\d{4})[-./년]\s*(\d{1,2})[-./월]\s*(\d{1,2})일?(?:\s*(?:생|출생|태어)[가-힣]*)?(?:\s*(?:오전|오후|새벽|저녁|밤)?\s*(\d{1,2})\s*[:시]\s*(\d{0,2})\s*분?)?")
+ILJU_RE = re.compile(r"([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])|([갑을병정무기경신임계][자축인묘진사오미신유술해])\s*일주")
+KO2STEM = {v: k for k, v in STEM_KO.items()}; KO2BRANCH = {v: k for k, v in BRANCH_KO.items()}
+
+
+def log(msg: str) -> None:
+    OUT.mkdir(exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+
+
+def day_brief(j: dict, short: bool = False) -> dict:
+    b = {"date": j["date"], "wd": j["weekday"], "ganji": j["ganji"], "sipsin": j["sipsin"], "score": j["score"], "grade": j["grade"]}
+    if short:
+        b["why"] = j["reasons"][1:3]
+    else:
+        b["reasons"] = j["reasons"][:4]; b["twelve_stage"] = j["twelve_stage"]
+        b["best_hours"] = [h["range"] for h in j["best_hours"]]; b["worst_hours"] = [h["range"] for h in j["worst_hours"]]
+    return b
+
+
+# ── 메모 ─────────────────────────────────────────────────
+def load_notes() -> list[dict]:
+    try:
+        notes = json.loads(NOTES.read_text())
+    except Exception:
+        return []
+    cutoff = (dt.date.today() - dt.timedelta(days=NOTE_KEEP_DAYS)).isoformat()
+    return [n for n in notes if n.get("at", "") >= cutoff]
+
+
+def save_notes(notes: list[dict]) -> None:
+    NOTES.write_text(json.dumps(notes, ensure_ascii=False, indent=1))
+
+
+def local_command(q: str) -> dict | None:
+    m = re.match(r"^(기억해|메모)[:：]?\s*(.+)$", q)
+    if m and not re.match(r"^메모\s*(보여|뭐|있|지워|삭제)", q):
+        notes = load_notes(); notes.append({"at": dt.date.today().isoformat(), "text": m[2].strip()}); save_notes(notes[-10:])
+        return {"answer": f"기억했어. ({len(notes[-10:])}개)", "mood": "neutral", "source": "local"}
+    if re.search(r"^(메모\s*(지워|삭제)|잊어)", q):
+        save_notes([]); return {"answer": "메모를 비웠어.", "mood": "neutral", "source": "local"}
+    if re.search(r"^메모\s*(보여|뭐|있)", q):
+        notes = load_notes()
+        return {"answer": ("메모: " + " / ".join(n["text"] for n in notes)) if notes else "메모가 없어.", "mood": "neutral", "source": "local"}
+    return None
+
+
+# ── 상대(궁합) ───────────────────────────────────────────
+def partner_from_question(q: str, today: dt.date, my_chart: dict) -> tuple[dict | None, str]:
+    """질문에서 남의 생년월일(시) 또는 일주를 찾아 간단 궁합 맥락을 만들고, 가린 질문을 돌려준다."""
+    masked = q
+    m = BIRTH_RE.search(q)
+    pillars = None; label = None
+    if m and 1900 <= int(m[1]) <= today.year - 5:
+        hh = int(m[4]) if m[4] else 12
+        if m[4] and re.search(r"오후|저녁|밤", q[max(0, m.start()):m.end()]) and hh < 12: hh += 12
+        mm = int(m[5]) if m[5] else 0
+        try:
+            natal = {"birth_local": f"{int(m[1]):04d}-{int(m[2]):02d}-{int(m[3]):02d}T{hh:02d}:{mm:02d}", "timezone": "Asia/Seoul",
+                     "time_correction_minutes": None, "hour_unknown": not m[4], "late_zi_next_day": True, "gender": "M"}
+            pillars = natal_chart(natal)["pillars"]
+            label = "질문 속 생년월일"
+            masked = q[:m.start()] + "[상대 생년월일]" + q[m.end():]
+        except Exception:
+            pillars = None
+    if pillars is None:
+        m2 = ILJU_RE.search(q)
+        if m2:
+            gj = m2[1] or (KO2STEM[m2[2][0]] + KO2BRANCH[m2[2][1]])
+            if gj != my_chart["pillars"]["day"] or "상대" in q or "그 사람" in q:
+                pillars = {"day": gj}; label = "질문 속 일주"
+    if not pillars:
+        return None, masked
+    my = my_chart["pillars"]["day"]; their = pillars["day"]
+    rel = {
+        "their_day_pillar": their, "their_day_pillar_ko": ganji_ko(their), "label": label,
+        "their_stem_from_my_view": sipsin(my[0], their[0]), "my_stem_from_their_view": sipsin(their[0], my[0]),
+        "day_branch_relations": [r["kind"] for r in branch_relations(their[1], {"day": my}) ],
+        "same_element": STEM_ELEM[my[0]] == STEM_ELEM[their[0]],
+    }
+    if len(pillars) > 1:
+        rel["their_pillars"] = {k: v for k, v in pillars.items() if v}
+    return rel, masked
+
+
+# ── 맥락 ─────────────────────────────────────────────────
+def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict, periods: dict | None) -> tuple[dict, str, set[str]]:
+    p = chart["pillars"]
+    dy = current_dayun(chart, today.year)
+    prof = profile(chart, natal)
+    natal_summary = {
+        "pillars": {k: v for k, v in p.items() if v},
+        "day_stem": chart["day_stem"], "day_element": ELEM_KO[chart["day_element"]] + ("(양)" if chart["day_yang"] else "(음)"),
+        "animal_title": prof["title"],
+        "dayun": dy and f"{dy['ganji']}({dy['start_year']}~{dy['end_year']})",
+        "gongmang_day": chart["gongmang_day"], "gongmang_year": chart["gongmang_year"],
+        "strength": chart["yongshin"]["strength"]["level"], "yongshin_summary": chart["yongshin"]["summary"],
+        "favorable_elements": [ELEM_KO[e] for e in chart["favorable"]], "unfavorable_elements": [ELEM_KO[e] for e in chart["unfavorable"]],
+        "favorable_source": chart["favorable_source"],
+    }
+    cache: dict[str, dict] = {}
+    def ev(d: dt.date) -> dict:
+        k = d.isoformat()
+        if k not in cache: cache[k] = evaluate(d, chart, rules, periods, natal)
+        return cache[k]
+    days = [day_brief(ev(today + dt.timedelta(days=i))) for i in range(0, 8)]
+    allowed = {d["date"] for d in days}
+    partner, masked_q = partner_from_question(q, today, chart)
+    ranges = []
+    for r in parse_dates(masked_q, today):
+        s, e = dt.date.fromisoformat(r["start"]), dt.date.fromisoformat(r["end"])
+        if e < today - dt.timedelta(days=1): continue
+        items = []
+        d = s
+        while d <= e:
+            items.append(day_brief(ev(d), short=(e - s).days > 3)); allowed.add(d.isoformat()); d += dt.timedelta(days=1)
+        entry = {"label": r["label"], "start": r["start"], "end": r["end"], "days": items}
+        if len(items) > 3:
+            entry["best"] = [x["date"] for x in sorted(items, key=lambda x: -x["score"])[:3]]
+            entry["worst"] = [x["date"] for x in sorted(items, key=lambda x: x["score"])[:2]]
+        ranges.append(entry)
+    t0 = ev(today); ctx = t0["context"]
+    m, y = ctx.get("month"), ctx.get("year")
+    text = {}
+    try:
+        cur = json.loads((OUT / "today.json").read_text())
+        if cur.get("date") == today.isoformat():
+            text = {k: cur.get(k) for k in ("headline", "one_liner", "good", "caution", "time_tip")}
+    except Exception:
+        pass
+    context = {
+        "today": today.isoformat(), "natal": natal_summary,
+        "today_text": text, "today_hours": [{"range": f"{h['from']}~{h['to']}", "grade": h["grade"]} for h in t0["hours"] if h["grade"] != "neutral"],
+        "layers": {k: {"ganji": v["ganji"], "grade": v["grade"], "reasons": v["reasons"][:2]} for k, v in t0["layers"].items()},
+        "days": days, "ranges": ranges,
+        "month": m and {"title": m["title"], "pillars": m["pillars"], "body": m["body"]},
+        "year": y and {"title": y["title"], "pillars": y["pillars"], "body": y["body"]},
+        "next_jie": ctx.get("next_jie"), "feedback_due": ctx.get("feedback_due"),
+        "notes": [n["text"] for n in load_notes()],
+        "partner": partner,
+    }
+    return context, masked_q, allowed
+
+
+# ── Claude 호출 ─────────────────────────────────────────
+def call(question: str, history: list, context: dict, system: str, allowed: set[str], timeout: int = 90) -> tuple[dict | None, dict]:
+    schema = (DATA / "ask_schema.json").read_text()
+    payload = {"context": context, "history": history[-HISTORY_KEEP:], "question": question}
+    base = "다음 입력을 근거로 질문에 JSON으로 답해라.\n" + json.dumps(payload, ensure_ascii=False)
+    t0 = time.time(); meta = {"model": MODEL, "attempts": 0}
+    extra = ""
+    for attempt in range(2):
+        meta["attempts"] = attempt + 1
+        cmd = [CLAUDE, "-p", base + extra, "--model", MODEL, "--effort", "low", "--output-format", "json", "--json-schema", schema,
+               "--system-prompt", system, "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+               "--setting-sources", "", "--no-session-persistence", "--permission-mode", "dontAsk", "--max-budget-usd", "0.30"]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=str(OUT))
+            obj = json.loads(r.stdout)
+            meta["cost_usd"] = round((meta.get("cost_usd") or 0) + (obj.get("total_cost_usd") or 0), 5)
+            if obj.get("is_error") or obj.get("subtype") != "success" or "structured_output" not in obj:
+                meta["error"] = str(obj.get("result") or obj.get("api_error") or "no structured_output")[:200]; break
+            so = obj["structured_output"]
+            if not (0 < len(so.get("answer", "")) <= MAX_ANSWER):
+                meta["error"] = "answer length"; extra = "\n(답은 160자 안으로 줄여라.)"; continue
+            bad = [d for d in so.get("dates_used", []) if d not in allowed]
+            mentioned = {f"{int(m[1]):04d}-{int(m[2]):02d}-{int(m[3]):02d}" for m in re.finditer(r"(\d{4})-(\d{2})-(\d{2})", so["answer"])}
+            bad += [d for d in mentioned if d not in allowed]
+            if bad:
+                meta["error"] = "ungrounded dates " + ",".join(bad[:3])
+                extra = f"\n(주의: {', '.join(bad[:3])}는 입력에 없는 날짜다. 입력의 days·ranges에 있는 날짜만 말해라.)"; continue
+            meta.pop("error", None); meta["duration_s"] = round(time.time() - t0, 1)
+            return so, meta
+        except subprocess.TimeoutExpired:
+            meta["error"] = "timeout"; break
+        except Exception as e:
+            meta["error"] = f"{type(e).__name__}: {str(e)[:150]}"; break
+    meta["duration_s"] = round(time.time() - t0, 1)
+    return None, meta
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--question"); ap.add_argument("--date"); ap.add_argument("--dry-run", action="store_true", help="프롬프트만 출력")
+    a = ap.parse_args()
+    inp = {"question": a.question, "history": []} if a.question else json.load(sys.stdin)
+    q = (inp.get("question") or "").strip()
+    history = [h for h in (inp.get("history") or []) if isinstance(h, dict) and h.get("q") and h.get("a")]
+    if not q:
+        print(json.dumps({"answer": "질문이 비어 있어.", "mood": "neutral", "source": "local"}, ensure_ascii=False)); return 0
+    loc = local_command(q)
+    if loc:
+        log(f"q={q!r} a={loc['answer']!r} source=local"); print(json.dumps(loc, ensure_ascii=False)); return 0
+    today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
+    natal = json.load(open(DATA / "natal.json"))
+    chart = natal_chart(natal)
+    rules = json.load(open(DATA / "rules.json"))
+    periods = json.load(open(DATA / "periods.json")) if (DATA / "periods.json").exists() else None
+    ctx, masked_q, allowed = build_context(today, q, natal, chart, rules, periods)
+    prof = profile(chart, natal)
+    system = (DATA / "ask_system_prompt.txt").read_text().format(name=prof["name"], animal_title=prof["title"], day_pillar=prof["day_pillar"])
+    prompt_text = json.dumps({"context": ctx, "history": history, "question": masked_q}, ensure_ascii=False)
+    assert_no_leak(prompt_text, natal)
+    if a.dry_run:
+        print(prompt_text); return 0
+    so, meta = call(masked_q, history, ctx, system, allowed)
+    if so:
+        out = {"answer": so["answer"], "mood": so["mood"], "source": "claude", "model": meta["model"], "cost_usd": meta.get("cost_usd")}
+    else:
+        t = ctx["days"][0]
+        out = {"answer": f"지금은 답을 못 만들었어({meta.get('error')}). 오늘은 {ganji_ko(t['ganji'])}일 {t['sipsin']}, {'좋은' if t['grade']=='good' else '주의할' if t['grade']=='caution' else '보통'} 날이야.",
+               "mood": "neutral", "source": "template", "error": meta.get("error")}
+    out["question_masked"] = masked_q
+    assert_no_leak(json.dumps(out, ensure_ascii=False), natal)
+    log(f"q={masked_q!r} a={out['answer']!r} mood={out['mood']} source={out['source']} cost={out.get('cost_usd')} took={meta.get('duration_s')}s "
+        f"attempts={meta.get('attempts')} err={meta.get('error')} ranges={[r['label'] for r in ctx['ranges']]} partner={bool(ctx['partner'])}")
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

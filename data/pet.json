@@ -1,0 +1,57 @@
+{
+  "_doc": "펫 설정. 빈 항목은 기본값. character: auto(엔진이 쓴 out/profile.json의 일주 동물 + 일간 오행 색, data/sprites/<동물>.png + palettes.json) | dragon·rat… 동물 이름(火색 그대로) | pixel-agent(확장 옷 합성, outfit 사용). hourNotes: 시진이 바뀔 때 좋음·주의 시간대면 한 줄. outfit 값은 확장 wardrobe 폴더의 파일 이름(hair: short·long·bob·spiky…, top: tshirt·turtleneck…, pants: jeans·shorts…, full: dress·business_suit…). palettes는 wardrobe.json의 팔레트 이름. 말 걸기: 펫 ⌥클릭·더블클릭 또는 메뉴, ask.py가 claude -p 호출. 소리로 말하기는 메뉴에서 켜고 끔(say -v speakVoice).",
+  "character": "auto",
+  "spriteRoot": null,
+  "outfit": {
+    "body": "flat",
+    "eyes": "plain",
+    "eyeRows": "bottom",
+    "hair": "short",
+    "top": "tshirt",
+    "pants": "jeans",
+    "shoes": "sneakers",
+    "full": null,
+    "jacket": null,
+    "hat": null,
+    "palettes": {}
+  },
+  "scale": 4,
+  "fps": 8,
+  "anchor": "bottom",
+  "screen": "main",
+  "walkSpeed": 40,
+  "idleSec": [
+    2,
+    12
+  ],
+  "walkSec": [
+    3,
+    10
+  ],
+  "bubbleIntervalMin": 90,
+  "oneLinerSec": 12,
+  "cardSec": 60,
+  "bubbleMaxWidth": 320,
+  "quietHours": [
+    {
+      "from": "22:00",
+      "to": "08:00"
+    }
+  ],
+  "engineCommand": [
+    ".venv/bin/python",
+    "scripts/daily.py"
+  ],
+  "engineTimeoutSec": 240,
+  "engineMinIntervalSec": 300,
+  "askCommand": [
+    ".venv/bin/python",
+    "scripts/ask.py"
+  ],
+  "askTimeoutSec": 100,
+  "askAnswerSec": 90,
+  "askMaxWidth": 360,
+  "speakVoice": "Yuna",
+  "speakRate": 200,
+  "hourNotes": true
+}

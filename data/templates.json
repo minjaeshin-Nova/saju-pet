@@ -1,0 +1,7 @@
+{
+  "_doc": "Claude 호출 실패 시 쓰는 템플릿. {ganji} {ganji_ko} {sipsin} 치환.",
+  "headline": {"good": "{ganji_ko}일, 흐름이 트이는 날", "neutral": "{ganji_ko}일, 평범하게 가는 날", "caution": "{ganji_ko}일, 한 템포 늦추는 날"},
+  "one_liner": {"good": "오늘은 {sipsin}일. 밀어둔 대화·서류 꺼내기 좋음.", "neutral": "오늘은 {sipsin}일. 하던 대로, 무리 없이.", "caution": "오늘은 {sipsin}일. 결정은 내일로, 기록만."},
+  "empty_good": ["특별히 튀는 건 없음, 하던 일 마무리하기 좋음"],
+  "empty_caution": ["특별한 경고 없음, 평소 페이스 유지"]
+}
