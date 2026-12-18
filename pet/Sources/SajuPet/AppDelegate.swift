@@ -329,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         m.addItem(.separator())
         _ = add("말 걸기… (⌥클릭·더블클릭)", #selector(actAsk), "a", enabled: !asker.running)
         _ = add("한마디 해줘", #selector(actSay))
+        _ = add("내년 운세 물어보기", #selector(actNextYear), enabled: !asker.running)
         let sp = add(speakOn ? "소리로 말하기 끄기" : "소리로 말하기 켜기(\(config.speakVoice))", #selector(actSpeak)); sp.state = speakOn ? .on : .off
         m.addItem(.separator())
         let fb = NSMenuItem(title: "오늘 체감 기록(−5~+5)", action: nil, keyEquivalent: "")
@@ -367,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     @objc func actSetup() { openSetup() }
     @objc func actAsk() { openAsk() }
     @objc func actSay() { sayOneLiner() }
+    @objc func actNextYear() { bubble.dismiss(); ask("내년 운세는 어때? 좋은 달이랑 조심할 달 알려줘") }
     @objc func actSpeak() {
         state.speak = !speakOn; saveState()
         if speakOn { speaker.speak("켰어. 이제 말풍선을 읽어 줄게.", voice: config.speakVoice, rate: config.speakRate) } else { speaker.stop() }

@@ -7,9 +7,10 @@ from __future__ import annotations
 import argparse, datetime as dt, json, re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from manseryeok import (natal_chart, current_dayun, ganji_ko, ELEM_KO, STEMS, BRANCHES, STEM_KO, BRANCH_KO, STEM_ELEM, sipsin, profile)
+from manseryeok import (natal_chart, current_dayun, ganji_ko, ELEM_KO, STEMS, BRANCHES, STEM_KO, BRANCH_KO, STEM_ELEM, sipsin, profile,
+                        solar_terms_kst, year_pillar, month_pillar, JIE, JIE_KO)
 from relations import branch_relations
-from daily_rules import evaluate
+from daily_rules import evaluate, score_ganji, grade_of
 from dates_ko import parse as parse_dates
 from writer import assert_no_leak, CLAUDE, MODEL
 
@@ -88,6 +89,48 @@ def local_command(q: str) -> dict | None:
         notes = load_notes()
         return {"answer": ("메모: " + " / ".join(n["text"] for n in notes)) if notes else "메모가 없어.", "mood": "neutral", "source": "local"}
     return None
+
+
+# ── 연간(세운·월운) ─────────────────────────────────────
+YEAR_RE = re.compile(r"내후년|내년|올해|이번\s*해|금년|새해|신년|신년운세|연간|한\s*해|(\d{4})\s*년(?!생)")
+
+
+def year_targets(q: str, today: dt.date) -> list[int]:
+    ys: list[int] = []
+    for m in YEAR_RE.finditer(q):
+        w = m[0]
+        if m[1]: y = int(m[1])
+        elif w == "내후년": y = today.year + 2
+        elif w == "내년": y = today.year + 1
+        elif w in ("새해", "신년", "신년운세"): y = today.year + 1 if today.month >= 11 else today.year
+        else: y = today.year
+        if 1900 <= y <= 2100 and y not in ys: ys.append(y)
+    return ys[:2]
+
+
+def year_context(year: int, chart: dict, rules: dict) -> dict:
+    """입춘부터 다음 입춘까지. 세운 + 12개 월운(절입일 기준)을 같은 규칙으로 채점."""
+    terms, terms_next = solar_terms_kst(year), solar_terms_kst(year + 1)
+    ipchun, ipchun_next = terms["立春"], terms_next["立春"]
+    yg = year_pillar(ipchun.date() + dt.timedelta(days=1))
+    r = score_ganji(yg, chart, rules, with_sinsal=False)
+    months = []
+    for i, jie in enumerate(JIE):
+        start = (terms if i < 11 else terms_next)[jie]
+        end = (terms[JIE[i + 1]] if i < 10 else (terms_next[JIE[11]] if i == 10 else ipchun_next)) - dt.timedelta(days=1)
+        mg = month_pillar(start.date() + dt.timedelta(days=1))
+        mr = score_ganji(mg, chart, rules, with_sinsal=False)
+        months.append({"from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "label": f"{start.month}/{start.day}~{end.month}/{end.day}",
+                       "ganji": mg, "ganji_ko": ganji_ko(mg), "score": mr["score"], "grade": grade_of(mr["score"], rules), "why": mr["reasons"][1:3]})
+    best = [m["label"] for m in sorted(months, key=lambda m: -m["score"])[:3]]
+    worst = [m["label"] for m in sorted(months, key=lambda m: m["score"])[:2]]
+    dy = current_dayun(chart, year); dy_next = current_dayun(chart, year + 1)
+    return {"year": year, "from": ipchun.strftime("%Y-%m-%d"), "to": (ipchun_next - dt.timedelta(days=1)).strftime("%Y-%m-%d"),
+            "note": "사주의 한 해는 입춘부터. 그 전(1/1~입춘 전날)은 전년 세운",
+            "ganji": yg, "ganji_ko": ganji_ko(yg), "sipsin": sipsin(chart["day_stem"], yg[0]), "score": r["score"], "grade": grade_of(r["score"], rules),
+            "reasons": r["reasons"][:5], "months": months, "best_months": best, "worst_months": worst,
+            "dayun": dy and f"{dy['ganji']}({dy['start_year']}~{dy['end_year']})",
+            "dayun_change": (dy_next and dy and dy_next["ganji"] != dy["ganji"]) and f"{year + 1}년부터 대운 {dy_next['ganji']}" or None}
 
 
 # ── 상대(궁합) ───────────────────────────────────────────
@@ -190,6 +233,7 @@ def build_context(today: dt.date, q: str, natal: dict, chart: dict, rules: dict,
         "next_jie": ctx.get("next_jie"), "feedback_due": ctx.get("feedback_due"),
         "notes": [n["text"] for n in load_notes()],
         "partner": partner,
+        "years": [year_context(y, chart, rules) for y in year_targets(masked_q, today)],
     }
     return context, masked_q, allowed
 
@@ -267,7 +311,7 @@ def main() -> int:
     out["question_masked"] = masked_q
     assert_no_leak(json.dumps(out, ensure_ascii=False), natal)
     log(f"q={masked_q!r} a={out['answer']!r} mood={out['mood']} source={out['source']} cost={out.get('cost_usd')} took={meta.get('duration_s')}s "
-        f"attempts={meta.get('attempts')} err={meta.get('error')} ranges={[r['label'] for r in ctx['ranges']]} partner={bool(ctx['partner'])}")
+        f"attempts={meta.get('attempts')} err={meta.get('error')} ranges={[r['label'] for r in ctx['ranges']]} years={[y['year'] for y in ctx['years']]} partner={bool(ctx['partner'])}")
     print(json.dumps(out, ensure_ascii=False))
     return 0
 
