@@ -18,8 +18,10 @@ def key_white(im: Image.Image) -> Image.Image:
     알파가 없을 때만 흰색을 키잉한다 — 흰자·흰 털까지 뚫리므로 바깥과 이어진 흰색만 지운다(모서리에서 채워 들어감)."""
     im = im.convert("RGBA"); px = im.load(); w, h = im.size
     if all(px[x, y][3] == 0 for (x, y) in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))):
-        # 생성본은 몸 안쪽 알파가 255 가 아니라 240~254 로 깔려 살짝 비친다 → 240 이상은 255 로, 가장자리는 비례로
-        im.putalpha(im.getchannel("A").point(lambda v: min(255, int(v * 255 / 240 + 0.5))))
+        # 생성본은 몸 안쪽 알파가 255 가 아니라 230~254 로 깔려 살짝 비친다(그림마다 다름).
+        # 0 이 아닌 알파의 최빈값을 안쪽 수준으로 보고 그 값(의 97%) 이상은 255 로, 가장자리는 비례로
+        hist = im.getchannel("A").histogram(); inner = max(range(1, 256), key=lambda v: hist[v]) * 0.97
+        im.putalpha(im.getchannel("A").point(lambda v: min(255, int(v * 255 / inner + 0.5))))
         return im
     from PIL import ImageDraw
     mark = im.convert("RGB"); ImageDraw.floodfill(mark, (0, 0), (255, 0, 255), thresh=3 * (255 - WHITE))
