@@ -24,7 +24,7 @@
 ## 설치
 
 ```bash
-git clone <이 저장소> ~/saju-pet && cd ~/saju-pet
+git clone https://github.com/minjaeshin-Nova/saju-pet.git ~/saju-pet && cd ~/saju-pet
 ./install.sh
 ```
 

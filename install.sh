@@ -45,9 +45,6 @@ if [ "$NO_LAUNCHD" = "1" ]; then say "5/5 launchd 등록 생략(--no-launchd). �
 say "5/5 launchd 등록 (로그인 시 자동 실행 · 매일 06:00 일진 계산)"
 mkdir -p "$AGENTS"
 UID_="$(id -u)"
-for old in kr.pluglink.nova.saju-pet kr.pluglink.nova.saju-pet-daily; do   # 초기 버전 라벨 정리
-  if [ -f "$AGENTS/$old.plist" ]; then launchctl bootout "gui/$UID_/$old" 2>/dev/null || true; rm -f "$AGENTS/$old.plist"; fi
-done
 for pair in "pet:$LABEL_PET" "daily:$LABEL_DAILY"; do
   name="${pair%%:*}"; label="${pair##*:}"
   sed -e "s|@ROOT@|$ROOT|g" -e "s|@HOME@|$HOME|g" -e "s|@LABEL@|$label|g" "$ROOT/launchd/$name.plist.in" > "$AGENTS/$label.plist"
