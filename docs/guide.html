@@ -57,6 +57,12 @@ code { font-family: var(--font-mono); font-size: .92em; background: var(--code-b
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; padding: 0; list-style: none; max-width: none; }
 .chips li { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
 .chips li::before { content: "“"; color: var(--muted); } .chips li::after { content: "”"; color: var(--muted); }
+.cases { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0 8px; }
+.case { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.case h3 { margin: 0 0 6px; font-size: 15px; }
+.case p { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+.case .chips { margin: 0; }
+@media (max-width: 560px) { .cases { grid-template-columns: 1fr; } }
 .swatches { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
 .sw { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .sw i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
@@ -127,17 +133,38 @@ cd ~/saju-pet
   <tr><td>자동</td><td>90분마다 좋은 점·주의 한 줄, 시진(2시간)이 바뀔 때 좋음·주의 시간대 한 줄. 22~08시는 조용</td></tr>
 </table></div>
 
-<h3>이런 걸 물어볼 수 있습니다</h3>
-<ul class="chips">
-  <li>오늘 오후에 회의 있는데 밀어붙여도 돼?</li>
-  <li>1월 중에 이사하기 좋은 날 골라줘</li>
-  <li>다음 주 수요일 발표 어때?</li>
-  <li>25일 이후로 조심할 날은?</li>
-  <li>내년 신년운세 어때? 이직하기 좋은 달은?</li>
-  <li>동료가 1990년 3월 5일생인데 오늘 같이 협상해도 될까</li>
-  <li>기억해: 금요일 임원 보고</li>
+<h2>이렇게 씁니다</h2>
+<p>펫은 하루에 몇 번 먼저 말을 걸고, 나머지는 묻는 만큼 답합니다. 자주 쓰는 장면과 그때 잘 먹히는 질문입니다.</p>
+<div class="cases">
+  <section class="case"><h3>아침에 오늘 가늠하기</h3>
+    <p>펫을 클릭하면 오늘 카드. 좋은 점, 주의점, 좋은 시간대가 한 번에 보입니다. 시간대를 짚어 물으면 그 시각 기준으로 답합니다.</p>
+    <ul class="chips"><li>오늘 오후에 회의 있는데 밀어붙여도 돼?</li><li>오늘 중요한 통화는 몇 시가 좋아?</li><li>오늘 계약서 사인해도 돼?</li></ul></section>
+  <section class="case"><h3>날짜 고르기</h3>
+    <p>달, 주, 기간을 말하면 그 안에서 좋은 날과 피할 날을 짚어 줍니다. 두 달 안쪽이 정확합니다.</p>
+    <ul class="chips"><li>1월 중에 이사하기 좋은 날 골라줘</li><li>다음 주 중에 발표 날짜 잡아줘</li><li>1월 5일부터 20일까지 출장인데 어때</li><li>25일 이후로 조심할 날은?</li><li>연말까지 계약하기 좋은 날</li></ul></section>
+  <section class="case"><h3>사람과 하는 일</h3>
+    <p>상대 생년월일이나 일주를 적으면 그 사람과의 궁합 맥락까지 넣어 답합니다. 상대 생년월일은 기록에 가려서 남습니다.</p>
+    <ul class="chips"><li>동료가 1990년 3월 5일생인데 오늘 같이 협상해도 될까</li><li>을축일주 팀장이랑 다음 주 월요일 면담 어때</li><li>1985년 11월 2일생 거래처 대표랑 이번 주 미팅 잡아도 돼?</li></ul></section>
+  <section class="case"><h3>큰 흐름 보기</h3>
+    <p>내년이나 올해를 물으면 입춘 기준 한 해 운과 열두 달을 보고 좋은 달, 조심할 달을 말합니다. 메뉴 「내년 운세 물어보기」와 같습니다.</p>
+    <ul class="chips"><li>내년 신년운세 어때? 이직하기 좋은 달은?</li><li>올해 남은 기간에 이직 타이밍 있어?</li><li>이번 달 흐름 어때?</li><li>2027년에 집 사도 될까</li></ul></section>
+  <section class="case"><h3>기억시키기</h3>
+    <p>「기억해:」로 적어 두면 45일 동안 답할 때 참고합니다. 그 일정이 걸린 날을 물으면 같이 봐 줍니다.</p>
+    <ul class="chips"><li>기억해: 금요일 임원 보고</li><li>기억해: 1월 둘째 주 이사</li><li>메모 보여줘</li><li>메모 지워</li></ul></section>
+  <section class="case"><h3>내 사주 알아보기</h3>
+    <p>왜 이 동물인지, 나한테 맞는 기운이 뭔지 물어볼 수 있습니다. 메뉴 「내 원국 요약」도 같은 내용입니다. 용어로 듣고 싶으면 <code>answerStyle</code>을 <code>saju</code>로.</p>
+    <ul class="chips"><li>나 왜 용이야?</li><li>나한테 좋은 기운은 뭐야?</li><li>내 사주에서 조심할 성향이 뭐야?</li></ul></section>
+</div>
+
+<h3>잘 묻는 요령</h3>
+<ul>
+  <li>날짜는 숫자로 씁니다. 「다음 주 수요일」「1월 12일」「25일 이후」「앞으로 2주」「주말」은 알아듣고, 「크리스마스」「설 연휴」 같은 이름은 못 알아듣습니다.</li>
+  <li>기간은 두 달 안쪽이 좋습니다. 그보다 길면 「내년」「올해 남은 기간」처럼 달 단위 흐름으로 묻는 게 낫습니다.</li>
+  <li>답은 두세 문장입니다. 첫 문장이 결론과 할 일이고, 왜 그런지는 한 줄입니다. 이어서 물으면 앞 대화 6개까지 기억합니다.</li>
+  <li>내 생년월일은 질문에 쓸 필요가 없습니다. 설정에 넣은 원국을 씁니다.</li>
+  <li>점괘가 아니라 힌트입니다. 맞았는지 우클릭 → 체감 기록(−5~+5)에 남겨 두면 나중에 가중치를 자기한테 맞게 고칠 수 있습니다.</li>
 </ul>
-<p>답은 첫 문장이 결론과 할 일입니다. 사주 용어를 쓰지 않는 게 기본이고, 용어로 듣고 싶으면 <code>data/pet.json</code>의 <code>answerStyle</code>을 <code>saju</code>로 바꿉니다.</p>
+<p>사주 용어를 쓰지 않는 게 기본이고, 용어로 듣고 싶으면 <code>data/pet.json</code>의 <code>answerStyle</code>을 <code>saju</code>로 바꿉니다.</p>
 
 <h2>어떻게 계산하나</h2>
 <ol>
