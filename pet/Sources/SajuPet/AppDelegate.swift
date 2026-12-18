@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         }
         Log.write("start pid=\(getpid()) character=\(sheet.name) cell=\(sheet.cell) size=\(petSize) fps=\(config.fps) anchor=\(config.anchor) fallback=\(sheet.isFallback)")
         setupWindow(); setupStatusItem(); setupSignals()
-        walker = Walker(config: config); walker.startIdle()
+        walker = Walker(config: config); walker.startIdle(); if isHidden { walker.setPaused(true) }
         engine = EngineRunner(config: config)
         engine.onFinish = { [weak self] _ in self?.store.reload() }
         store.onChange = { [weak self] in self?.fortuneChanged() }
@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         window.contentView = view
         view.setSmooth(sheet.smooth); view.show(sheet.frame(.down, 1))
         placeInitial()
-        if isHidden { walker.setPaused(true); Log.write("hidden: 숨김 상태로 시작(메뉴바 → 펫 보이기)") } else { window.orderFrontRegardless() }
+        if isHidden { Log.write("hidden: 숨김 상태로 시작(메뉴바 → 펫 보이기)") } else { window.orderFrontRegardless() }   // walker 는 아직 없음(아래서 만듦)
     }
     func targetScreen() -> NSScreen {
         if let i = Int(config.screen), i < NSScreen.screens.count { return NSScreen.screens[i] }
