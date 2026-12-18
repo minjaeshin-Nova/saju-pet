@@ -69,13 +69,15 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
 
 <div class="wrap">
 <header>
-  <div class="eyebrow">saju-pet · macOS</div>
+  <div class="eyebrow">saju-pet · macOS · 베타</div>
   <h1>내 일주 동물이 맥 화면에서 오늘 일진을 말해 줍니다</h1>
   <p class="lead">생년월일시로 오늘 일진을 계산하고, 일주(日柱)의 동물이 화면 바닥을 걸어 다니며 좋은 점과 주의점, 좋은 시간대를 말풍선으로 짚어 줍니다. 말을 걸면 사주 관점으로 답합니다. 계산은 전부 내 맥에서 합니다.</p>
 </header>
 
+<div class="note">베타 버전입니다. 그림과 동작은 계속 손보는 중이고, 설치가 안 되거나 이상한 것이 보이면 #s2-tech-private 스레드나 노바에게 알려 주세요.</div>
+
 <h2>뭐가 보이나요</h2>
-<img class="strip" src="animals-strip.png" alt="12지지 동물 12종: 쥐 소 호랑이 토끼 용 뱀 말 양 원숭이 닭 개 돼지" width="1536" height="128">
+<img class="strip" src="front-strip.png" alt="12지지 동물 12종 정면: 쥐 소 호랑이 토끼 용 뱀 말 양 원숭이 닭 개 돼지" width="1536" height="128">
 <p class="caption">일주 지지가 동물을 정합니다. 子 쥐 · 丑 소 · 寅 호랑이 · 卯 토끼 · 辰 용 · 巳 뱀 · 午 말 · 未 양 · 申 원숭이 · 酉 닭 · 戌 개 · 亥 돼지</p>
 <img class="strip small" src="colors-strip.png" alt="같은 용을 오행 색 다섯 가지로 입힌 모습" width="640" height="128">
 <div class="swatches">
@@ -88,8 +90,8 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
 <p class="caption">일간 오행이 색을 정합니다. 甲子면 푸른 쥐, 丙辰이면 붉은 용, 辛酉면 흰 닭. 설치하면 설정 창에서 넣은 생년월일시로 자동으로 정해집니다.</p>
 
 <div class="shots">
-  <figure><img src="card.png" alt="펫을 클릭했을 때 뜨는 오늘 카드 말풍선" width="654" height="1098"><figcaption>펫 클릭: 오늘 카드. 좋은 점, 주의점, 시간대, 월운·세운·대운</figcaption></figure>
-  <figure><img src="ask.png" alt="펫에게 질문했을 때 답 말풍선" width="740" height="476"><figcaption>⌥클릭이나 더블클릭: 말 걸기. 사주를 몰라도 읽히게 쉬운 말로 답합니다</figcaption></figure>
+  <figure><img src="card.png" alt="펫을 클릭했을 때 뜨는 오늘 카드 말풍선" width="652" height="1070"><figcaption>펫 클릭: 오늘 카드. 좋은 점, 주의점, 시간대, 월운·세운·대운</figcaption></figure>
+  <figure><img src="ask.png" alt="펫에게 질문했을 때 답 말풍선" width="752" height="548"><figcaption>⌥클릭이나 더블클릭: 말 걸기. 사주를 몰라도 읽히게 쉬운 말로 답합니다</figcaption></figure>
 </div>
 
 <h2>설치 (터미널, 5분)</h2>
@@ -121,7 +123,7 @@ cd ~/saju-pet
   <tr><th>동작</th><th>결과</th></tr>
   <tr><td>펫 클릭</td><td>오늘 카드</td></tr>
   <tr><td>⌥클릭 · 더블클릭</td><td>말 걸기 입력창. Enter로 보내면 3~6초 뒤 답</td></tr>
-  <tr><td>우클릭</td><td>메뉴: 내일 미리보기, 오늘 시간대, 내 원국 요약, 체감 기록(−5~+5), 한마디 해줘, 소리로 말하기, 1시간 조용히, 원국 설정, 종료</td></tr>
+  <tr><td>우클릭</td><td>메뉴: 내일 미리보기, 오늘 시간대, 내 원국 요약, 말 걸기, 한마디 해줘, 내년 운세 물어보기, 소리로 말하기, 체감 기록(−5~+5), 1시간 조용히, 펫 숨기기, 원국 설정, 종료</td></tr>
   <tr><td>메뉴바</td><td>🟢 癸酉 처럼 오늘 등급과 일진. 클릭하면 같은 메뉴</td></tr>
   <tr><td>자동</td><td>90분마다 좋은 점·주의 한 줄, 시진(2시간)이 바뀔 때 좋음·주의 시간대 한 줄. 22~08시는 조용</td></tr>
 </table></div>
@@ -158,8 +160,8 @@ cd ~/saju-pet
 <h2>자주 묻는 것</h2>
 <dl>
   <dt>Claude Code가 없으면?</dt><dd>설치는 되고 문장만 템플릿으로 나옵니다. 나중에 설치·로그인한 뒤 메뉴 「엔진 지금 실행」을 누르면 Claude 문장으로 바뀝니다.</dd>
-  <dt>동물이나 색을 바꾸고 싶으면?</dt><dd><code>data/pet.json</code>의 <code>character</code>를 <code>dragon</code>처럼 동물 이름으로 두면 그 동물(붉은색)로 고정됩니다. 크기는 <code>scale</code>, 말풍선 주기는 <code>bubbleIntervalMin</code>.</dd>
-  <dt>조용히 하고 싶으면?</dt><dd>우클릭 → 1시간 조용히. 늘 조용할 시간은 <code>quietHours</code>.</dd>
+  <dt>동물이나 색을 바꾸고 싶으면?</dt><dd><code>data/pet.json</code>의 <code>character</code>를 <code>dragon</code>처럼 동물 이름으로 두면 그 동물(원래 색)로 고정됩니다. 크기는 <code>size</code>(펫 높이, 기본 150), 말풍선 주기는 <code>bubbleIntervalMin</code>.</dd>
+  <dt>조용히 하고 싶으면?</dt><dd>우클릭 → 1시간 조용히. 늘 조용할 시간은 <code>quietHours</code>. 잠깐 치우려면 우클릭 → 펫 숨기기, 다시 보이려면 메뉴바 → 펫 보이기.</dd>
   <dt>지우려면?</dt><dd><code>./uninstall.sh</code>. 자동 실행 등록만 풀고 원국·기록은 남깁니다. 폴더를 지우면 전부 사라집니다.</dd>
   <dt>전체화면 앱 위에서도 보이나요?</dt><dd>보이게 만들었지만 아직 여러 환경에서 확인하진 못했습니다. 안 보이면 알려 주세요.</dd>
 </dl>
