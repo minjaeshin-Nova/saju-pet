@@ -1,0 +1,181 @@
+<title>사주 펫 설치 안내</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 레이아웃: 한 열 문서, 65자 본문 폭, 왼쪽 라벨 없이 소제목만. 도트 그림은 본문 폭 그대로, 명령은 복사 버튼 달린 상자. */
+:root {
+  --bg: #f7f7f4; --surface: #ffffff; --fg: #1d1f24; --muted: #5d6270; --line: #dcdee3;
+  --accent: #d9402f; --accent-soft: #fbe9e5; --code-bg: #f0f1ee;
+  --wood: #3fa65b; --fire: #e0442e; --earth: #e3b341; --metal: #c9ccd6; --water: #2b3350;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #17181c; --surface: #1f2126; --fg: #ebecef; --muted: #9ea3ad; --line: #34373f;
+  --accent: #f06a50; --accent-soft: #3a2320; --code-bg: #121316; --metal: #e9e9ec; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #17181c; --surface: #1f2126; --fg: #ebecef; --muted: #9ea3ad; --line: #34373f;
+  --accent: #f06a50; --accent-soft: #3a2320; --code-bg: #121316; --metal: #e9e9ec; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: 1.65; font-size: 15px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+.wrap { max-width: 720px; margin: 0 auto; }
+header { padding-block: 40px 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: 30px; line-height: 1.25; margin: 6px 0 10px; text-wrap: balance; font-weight: 700; }
+.lead { font-size: 16px; color: var(--muted); margin: 0; max-width: 60ch; }
+h2 { font-size: 20px; margin: 44px 0 12px; padding-top: 8px; text-wrap: balance; }
+h3 { font-size: 16px; margin: 24px 0 8px; }
+p { margin: 0 0 12px; max-width: 65ch; }
+ul, ol { padding-left: 22px; margin: 0 0 12px; max-width: 65ch; }
+li { margin: 4px 0; }
+.strip { display: block; width: 100%; max-width: 720px; image-rendering: pixelated; image-rendering: crisp-edges; margin: 12px 0 6px; }
+.strip.small { max-width: 400px; }
+.caption { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0 8px; }
+.shots figure { margin: 0; min-width: 0; }
+.shots img { width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; }
+.shots figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+@media (max-width: 560px) { .shots { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0 16px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
+.tablewrap { overflow-x: auto; }
+.cmd { position: relative; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 96px 12px 14px; margin: 10px 0 14px;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.6; overflow-x: auto; white-space: pre; }
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 12px var(--font-body); color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.cmd button:hover { border-color: var(--accent); color: var(--accent); }
+.cmd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: .92em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.steps { counter-reset: s; list-style: none; padding: 0; max-width: none; }
+.steps > li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.steps > li::before { content: counter(s); font-family: var(--font-mono); font-weight: 500; color: var(--accent); background: var(--accent-soft);
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; }
+.steps > li > div { min-width: 0; }
+.steps h3 { margin: 2px 0 6px; }
+.note { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; padding: 10px 14px; margin: 12px 0; font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; padding: 0; list-style: none; max-width: none; }
+.chips li { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+.chips li::before { content: "“"; color: var(--muted); } .chips li::after { content: "”"; color: var(--muted); }
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
+.sw { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.sw i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
+dl { margin: 0; max-width: 65ch; }
+dt { font-weight: 500; margin-top: 14px; }
+dd { margin: 4px 0 0; color: var(--muted); }
+a { color: var(--accent); }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">saju-pet · macOS</div>
+  <h1>내 일주 동물이 맥 화면에서 오늘 일진을 말해 줍니다</h1>
+  <p class="lead">생년월일시로 오늘 일진을 계산하고, 일주(日柱)의 동물이 화면 바닥을 걸어 다니며 좋은 점과 주의점, 좋은 시간대를 말풍선으로 짚어 줍니다. 말을 걸면 사주 관점으로 답합니다. 계산은 전부 내 맥에서 합니다.</p>
+</header>
+
+<h2>뭐가 보이나요</h2>
+<img class="strip" src="animals-strip.png" alt="12지지 동물 도트 12종: 쥐 소 호랑이 토끼 용 뱀 말 양 원숭이 닭 개 돼지" width="1536" height="128">
+<p class="caption">일주 지지가 동물을 정합니다. 子 쥐 · 丑 소 · 寅 호랑이 · 卯 토끼 · 辰 용 · 巳 뱀 · 午 말 · 未 양 · 申 원숭이 · 酉 닭 · 戌 개 · 亥 돼지</p>
+<img class="strip small" src="colors-strip.png" alt="같은 용을 오행 색 다섯 가지로 입힌 모습" width="640" height="128">
+<div class="swatches">
+  <span class="sw"><i style="background:var(--wood)"></i>甲乙 청</span>
+  <span class="sw"><i style="background:var(--fire)"></i>丙丁 적</span>
+  <span class="sw"><i style="background:var(--earth)"></i>戊己 황</span>
+  <span class="sw"><i style="background:var(--metal)"></i>庚辛 백</span>
+  <span class="sw"><i style="background:var(--water)"></i>壬癸 흑</span>
+</div>
+<p class="caption">일간 오행이 색을 정합니다. 甲子면 푸른 쥐, 丙辰이면 붉은 용, 辛酉면 흰 닭. 설치하면 설정 창에서 넣은 생년월일시로 자동으로 정해집니다.</p>
+
+<div class="shots">
+  <figure><img src="card.png" alt="펫을 클릭했을 때 뜨는 오늘 카드 말풍선" width="654" height="1098"><figcaption>펫 클릭: 오늘 카드. 좋은 점, 주의점, 시간대, 월운·세운·대운</figcaption></figure>
+  <figure><img src="ask.png" alt="펫에게 질문했을 때 답 말풍선" width="740" height="476"><figcaption>⌥클릭이나 더블클릭: 말 걸기. 사주를 몰라도 읽히게 쉬운 말로 답합니다</figcaption></figure>
+</div>
+
+<h2>설치 (터미널, 5분)</h2>
+<ol class="steps">
+  <li><div><h3>준비물 확인</h3>
+    <ul>
+      <li>macOS 13 이상 (Apple Silicon, Intel 모두)</li>
+      <li>Xcode Command Line Tools. 없으면 터미널에서 <code>xcode-select --install</code></li>
+      <li>Python 3.10 이상. <code>python3 --version</code>으로 확인, 없으면 <code>brew install python</code></li>
+      <li>선택: Claude Code 설치·로그인. 없어도 돌아가지만 문장이 정해진 템플릿으로 나옵니다</li>
+    </ul>
+    <p>저장소는 비공개라 초대가 필요합니다. GitHub 아이디를 노바에게 슬랙으로 알려 주면 초대합니다.</p>
+  </div></li>
+  <li><div><h3>받아서 설치</h3>
+    <div class="cmd" id="cmd1"><button type="button" data-copy="cmd1">복사</button>git clone https://github.com/minjaeshin-Nova/saju-pet.git ~/saju-pet
+cd ~/saju-pet
+./install.sh</div>
+    <p>의존성 확인, Python 환경, Swift 빌드(약 30초), 만세력 자가검증, 로그인 시 자동 실행 등록까지 한 번에 합니다. 끝나면 화면 바닥에 펫이 뜹니다.</p>
+    <div class="note">「로그인 항목 추가됨」 알림이 뜨면 이 등록 때문이며 정상입니다. 매일 06:00에 일진을 새로 계산합니다.</div>
+  </div></li>
+  <li><div><h3>원국 설정</h3>
+    <p>처음 뜰 때 설정 창이 열립니다. 이름, 생년월일(양력), 태어난 시각(모르면 체크), 성별, 출생지를 넣고 저장하면 몇 초 뒤 내 동물로 바뀌고 오늘 카드가 뜹니다. 나중에 고치려면 펫 우클릭 → 원국 설정.</p>
+    <p>표준시 변경과 서머타임(1987~88년생 등)은 자동 보정합니다. 23시 이후 출생은 「다음 날 일주」가 기본이고 설정 창에서 끌 수 있습니다.</p>
+  </div></li>
+</ol>
+
+<h2>쓰는 법</h2>
+<div class="tablewrap"><table>
+  <tr><th>동작</th><th>결과</th></tr>
+  <tr><td>펫 클릭</td><td>오늘 카드</td></tr>
+  <tr><td>⌥클릭 · 더블클릭</td><td>말 걸기 입력창. Enter로 보내면 3~6초 뒤 답</td></tr>
+  <tr><td>우클릭</td><td>메뉴: 내일 미리보기, 오늘 시간대, 내 원국 요약, 체감 기록(−5~+5), 한마디 해줘, 소리로 말하기, 1시간 조용히, 원국 설정, 종료</td></tr>
+  <tr><td>메뉴바</td><td>🟢 癸酉 처럼 오늘 등급과 일진. 클릭하면 같은 메뉴</td></tr>
+  <tr><td>자동</td><td>90분마다 좋은 점·주의 한 줄, 시진(2시간)이 바뀔 때 좋음·주의 시간대 한 줄. 22~08시는 조용</td></tr>
+</table></div>
+
+<h3>이런 걸 물어볼 수 있습니다</h3>
+<ul class="chips">
+  <li>오늘 오후에 회의 있는데 밀어붙여도 돼?</li>
+  <li>1월 중에 이사하기 좋은 날 골라줘</li>
+  <li>다음 주 수요일 발표 어때?</li>
+  <li>25일 이후로 조심할 날은?</li>
+  <li>동료가 1990년 3월 5일생인데 오늘 같이 협상해도 될까</li>
+  <li>기억해: 금요일 임원 보고</li>
+</ul>
+<p>답은 첫 문장이 결론과 할 일입니다. 사주 용어를 쓰지 않는 게 기본이고, 용어로 듣고 싶으면 <code>data/pet.json</code>의 <code>answerStyle</code>을 <code>saju</code>로 바꿉니다.</p>
+
+<h2>어떻게 계산하나</h2>
+<ol>
+  <li>만세력으로 원국 네 기둥과 대운을 냅니다. 년·월주는 출생 순간으로 절기와 비교하고, 일·시주는 출생지 경도의 진태양시로 계산합니다.</li>
+  <li>신강약과 조후로 용신·희신·기신을 추정합니다. 전문가 감정과 다를 수 있어 <code>data/natal.json</code>에 직접 적으면 그것을 씁니다.</li>
+  <li>오늘 일진을 원국에 대고 채점합니다. 십신, 희신·기신, 합·충·형·파·해·원진, 천간합·충, 신살, 12운성. 같은 규칙으로 월운·세운·대운과 12시진도 채점합니다.</li>
+  <li>Claude에는 이 사실만 보내고 문장을 받습니다. 입력에 없는 날짜를 말하면 버리고 다시 묻습니다.</li>
+</ol>
+<p>통용 규칙을 단순 가중으로 합산한 것이라 점괘가 아니라 「오늘 조심할 것·활용할 것」의 힌트로 쓰면 됩니다. 체감을 기록해 두면 가중치를 자기한테 맞게 고칠 수 있습니다.</p>
+
+<h2>개인정보와 비용</h2>
+<ul>
+  <li>생년월일시·성별·출생지는 내 맥의 <code>data/natal.json</code> 한 파일에만 있습니다(권한 600). 로그와 화면에는 생년월일이 나가지 않고 엔진이 검사합니다.</li>
+  <li>Claude에는 원국 간지, 대운, 희기, 일진 평가, 질문이 갑니다. 생년월일은 가지 않습니다.</li>
+  <li>비용은 각자 Claude 계정으로 하루 1~2센트, 질문 한 번에 2~4센트(sonnet 기준)입니다.</li>
+  <li>저장소에 올라가지 않는 파일: natal.json, 메모, 체감 기록, 출력 폴더. 포크해도 원국은 안 올라갑니다.</li>
+</ul>
+
+<h2>자주 묻는 것</h2>
+<dl>
+  <dt>Claude Code가 없으면?</dt><dd>설치는 되고 문장만 템플릿으로 나옵니다. 나중에 설치·로그인한 뒤 메뉴 「엔진 지금 실행」을 누르면 Claude 문장으로 바뀝니다.</dd>
+  <dt>동물이나 색을 바꾸고 싶으면?</dt><dd><code>data/pet.json</code>의 <code>character</code>를 <code>dragon</code>처럼 동물 이름으로 두면 그 동물(붉은색)로 고정됩니다. 크기는 <code>scale</code>, 말풍선 주기는 <code>bubbleIntervalMin</code>.</dd>
+  <dt>조용히 하고 싶으면?</dt><dd>우클릭 → 1시간 조용히. 늘 조용할 시간은 <code>quietHours</code>.</dd>
+  <dt>지우려면?</dt><dd><code>./uninstall.sh</code>. 자동 실행 등록만 풀고 원국·기록은 남깁니다. 폴더를 지우면 전부 사라집니다.</dd>
+  <dt>전체화면 앱 위에서도 보이나요?</dt><dd>보이게 만들었지만 아직 여러 환경에서 확인하진 못했습니다. 안 보이면 알려 주세요.</dd>
+</dl>
+
+<footer>문제나 제안은 노바에게 슬랙으로. 저장소 README에 설정과 검증 방법이 더 있습니다.</footer>
+</div>
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var box = document.getElementById(btn.getAttribute('data-copy'));
+    var text = box.textContent.replace(/^복사\n?/, '').replace(/^복사/, '').trim();
+    function done() { btn.textContent = '복사됨'; setTimeout(function () { btn.textContent = '복사'; }, 1500); }
+    function fallback() {
+      try { var r = document.createRange(); r.selectNodeContents(box); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = '선택됨'; setTimeout(function () { btn.textContent = '복사'; }, 1500); } catch (e) {}
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, fallback); } else { fallback(); }
+  });
+});
+</script>
