@@ -1,60 +1,57 @@
-"""午 말: 갈기(M), 긴 얼굴, 콧구멍, 흐르는 꼬리(M), 발굽."""
-import sys; from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common6 import *  # noqa
+"""말(午). 갈기, 세로로 긴 얼굴과 주둥이, 뾰족 귀, 발굽, 흐르는 꼬리."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from sprite_engine import Canvas, eye, mouth, cheeks, frames8, TONES_BELLY
 
 
-def front(leg=0, wig=0, mouth_open=False, eyes="open", sit=False) -> Canvas:
-    c = Canvas(); dy = 2 if sit else 0
-    # 꼬리(오른쪽, 흐르는 M)
-    c.part(P([(33, 35 + dy), (40, 36 + dy + wig), (44, 44 + dy + wig), (41, 46 + dy), (36, 42 + dy)]), fill="M", shade="D", hi="r", shade_w=1)
-    legs_front(c, leg, sit, xs=(15, 27), hoof="H", top=35)
-    body_front(c, dy, rx=10, ry=9, belly=(6.5, 6, 2))
-    # 귀(뾰족)
-    for side in (-1, 1):
-        ex = 24 + side * 7
-        c.part(P([(ex - 2, 9 + dy), (ex + side * 1, 2 + dy + wig * side), (ex + 2, 9 + dy)]), fill="R", shade="r", deep="D", hi="P", shade_w=1)
-    # 갈기(머리 위 ~ 이마)
-    c.part(E(24, 8 + dy, 7, 4.5), fill="M", shade="D", hi="r", shade_w=1)
-    # 긴 얼굴(세로로 긴 타원)
-    head_front(c, dy, cx=24, cy=18, rx=9.5, ry=12)
-    c.part(P([(19, 6 + dy), (24, 4 + dy), (29, 6 + dy), (27, 12 + dy), (21, 12 + dy)]), fill="M", shade="D", hi="r", shade_w=1)  # 앞머리
-    # 주둥이(노랑) + 콧구멍
-    c.part(E(24, 25 + dy, 6.5, 4.5), fill="Y", shade="y", hi="W", shade_w=1)
-    for x in (21, 26): c.put(x, 25 + dy, "K"); c.put(x + 1, 25 + dy, "K")
-    eyes_front(c, dy, eyes, lx=18, rx=27, y=13)
-    cheeks(c, 16, 30, 20 + dy)
-    if mouth_open: mouth(c, 21, 27, 28 + dy, open_=True, depth=1)
-    else: line(c, 22, 28 + dy, 26, 28 + dy, "y")
-    return c
-
-
-def side(leg=0, wig=0, mouth_open=False, eyes="open", sit=False) -> Canvas:
-    c = Canvas(); dy = 2 if sit else 0
-    # 꼬리(뒤로 흐름)
-    c.part(P([(12, 30 + dy), (6, 33 + dy + wig), (2, 43 + dy + wig), (6, 44 + dy), (10, 36 + dy), (13, 33 + dy)]), fill="M", shade="D", hi="r", shade_w=1)
-    if not sit: legs_side_back(c, leg, x=14, top=36, hoof="H")
-    body_side(c, dy, cx=22, cy=34, rx=12, ry=9, belly=(26, 37, 7.5, 5))
-    legs_side_front(c, leg, sit, x=27, top=36, hoof="H")
-    # 목(위로 비스듬) + 갈기
-    neck = P([(22, 28 + dy), (31, 28 + dy), (36, 14 + dy), (29, 10 + dy)])
-    c.part(neck, fill="R", shade="r", deep="D", hi="P", shade_w=2)
-    mane = P([(27, 10 + dy), (24, 14 + dy + wig), (21, 26 + dy), (25, 27 + dy), (28, 16 + dy), (31, 11 + dy)])
-    c.part(mane, fill="M", shade="D", hi="r", shade_w=1)
-    # 귀
-    c.part(P([(31, 11 + dy), (34, 3 + dy + wig), (36, 11 + dy)]), fill="R", shade="r", deep="D", hi="P", shade_w=1)
-    # 긴 얼굴(오른쪽 아래로)
-    head = E(35, 15 + dy, 8, 7) | P([(31, 15 + dy), (42, 13 + dy), (46, 24 + dy), (41, 27 + dy), (34, 22 + dy)])
-    c.part(head, fill="R", shade="r", deep="D", hi="P", shade_w=2)
-    c.part(P([(29, 10 + dy), (36, 7 + dy), (38, 11 + dy), (33, 13 + dy)]), fill="M", shade="D", hi="r", shade_w=1)  # 앞머리
-    c.part(E(42, 22 + dy, 4.5, 4), fill="Y", shade="y", hi="W", shade_w=1)  # 주둥이
-    c.put(44, 20 + dy, "K"); c.put(45, 21 + dy, "K")
-    eye_side(c, dy, eyes, x=36, y=12)
-    cheeks(c, 33, 33, 19 + dy)
-    if mouth_open: mouth(c, 39, 45, 25 + dy, open_=True, depth=1)
-    else: line(c, 40, 25 + dy, 44, 25 + dy, "y")
+def draw(leg=0, bob=0, mouth_open=False, eyes="open", sit=False, side=False) -> Canvas:
+    c = Canvas()
+    dy = 2 if sit else 0
+    fx = 3 if side else 0
+    hy = 13 + dy + bob
+    c.shadow(16, 30.5, 8.5, 1.6)
+    # 꼬리(옆에서만, 흐르는 갈기색)
+    if side:
+        c.flat(Canvas.poly([(10, 23 + dy), (5, 21 + dy), (2, 25 + dy), (3, 29 + dy), (6, 27 + dy), (10, 26 + dy)]), fill="r", shade="D")
+    # 발 + 발굽
+    if sit:
+        c.sphere(12, 29.5, 3.5, 1.6); c.sphere(20, 29.5, 3.5, 1.6)
+        for x in range(9, 24):
+            if c.get(x, 30) in ("R", "r", "L", "D"): c.put(x, 30, "h")
+    else:
+        fl = (12 + (1 if leg > 0 else 0), 29 + (-1 if leg > 0 else 0)); fr = (20 + (-1 if leg < 0 else 0), 29 + (-1 if leg < 0 else 0))
+        for (x, y) in (fl, fr):
+            c.sphere(x, y, 3, 2)
+            for i in range(-2, 3):
+                if c.get(x + i, y + 1) in ("R", "r", "L", "D"): c.put(x + i, y + 1, "h")
+    # 몸
+    c.sphere(16, 24 + dy, 6.5, 5.5)
+    c.sphere(16, 25 + dy, 4, 3.3, tones=TONES_BELLY, outline=None)
+    # 머리(세로로 긴 타원)
+    c.sphere(16, hy, 8.5, 10)
+    # 갈기(머리 위~뒤)
+    mane = Canvas.poly([(9 + fx // 2, hy - 6), (12 + fx // 2, hy - 9), (16 + fx // 2, hy - 10), (20 + fx // 2, hy - 9), (23 + fx // 2, hy - 6), (20 + fx // 2, hy - 8), (16 + fx // 2, hy - 9), (12 + fx // 2, hy - 8)])
+    c.flat(mane, fill="r", shade="D")
+    # 귀(뾰족, 갈기 바깥)
+    for s in (-1, 1):
+        ex = 16 + s * 8 + (fx // 2)
+        c.flat(Canvas.poly([(ex - 2, hy - 6), (ex + s, hy - 9), (ex + 2, hy - 6)]), fill="R", shade="r")
+        c.put(ex, hy - 8, "C")
+    # 주둥이
+    c.sphere(16 + fx, hy + 5, 4.5, 3.4, tones=TONES_BELLY, outline=None)
+    c.put(14 + fx, hy + 5, "B"); c.put(18 + fx, hy + 5, "B")
+    # 얼굴
+    look = (0, -1) if eyes == "up" else (0, 0)
+    eye(c, 11 + fx, hy - 3, closed=(eyes == "closed"), look=look)
+    eye(c, 18 + fx, hy - 3, closed=(eyes == "closed"), look=look)
+    if mouth_open:
+        mouth(c, 16 + fx, hy + 7, open_=True, w=3)
+    else:
+        c.put(15 + fx, hy + 7, "y"); c.put(16 + fx, hy + 7, "y"); c.put(17 + fx, hy + 7, "y")
+    cheeks(c, 8 + fx, 22 + fx, hy + 2)
     return c
 
 
 def build():
-    return frames(front, side)
+    return frames8(lambda **k: draw(**k), lambda **k: draw(**k))

@@ -68,7 +68,7 @@ git clone <이 저장소> ~/saju-pet && cd ~/saju-pet
 | `speakVoice`, `speakRate` | 읽어 주기 목소리(`say -v '?'`로 목록)·속도. 켜고 끄기는 메뉴 |
 | `engineCommand`, `askCommand` | 엔진·질문 스크립트. 다른 모델은 `SAJU_MODEL` 환경변수 |
 
-문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 도트(48×48)는 `scripts/make_sprite.py`의 Canvas 틀(타원·다각형 부품에 외곽선·그림자·하이라이트 자동)과 `scripts/animals/<동물>.py`로 그리고 `--all --preview`로 다시 만든다. 오행 색은 `ELEMENT_PALETTES`에서 바꾼다.
+문체는 `data/system_prompt.txt`(일진 카드)·`data/ask_system_prompt.txt`(대화, 기본 반말)에서 바꾼다. 동물 도트(32×32)는 `scripts/sprite_engine.py`(구 조명으로 둥근 음영을 넣는 치비 틀)와 `scripts/animals/<동물>.py`로 그리고 `--all --preview`로 다시 만든다. 오행 색은 `ELEMENT_PALETTES`에서 바꾼다.
 
 ## 검증
 
@@ -83,7 +83,7 @@ git clone <이 저장소> ~/saju-pet && cd ~/saju-pet
 
 ```
 scripts/   manseryeok.py(만세력·보정) yongshin.py(용신 추정) relations.py(합충형파해·신살) daily_rules.py(채점·층위·시진)
-           daily.py(오늘·내일 → out/today.json) writer.py(claude -p) ask.py(대화) dates_ko.py(한국어 날짜) make_sprite.py + animals/(도트)
+           daily.py(오늘·내일 → out/today.json) writer.py(claude -p) ask.py(대화) dates_ko.py(한국어 날짜) make_sprite.py + sprite_engine.py + animals/(도트)
 pet/       Swift 앱(SwiftPM). 투명 창·걷기·말풍선·입력창·설정 창·메뉴바
 data/      rules.json(가중치) 프롬프트 sprites/(동물 12종 + palettes.json) natal.json(내 원국, git 제외)
 launchd/   plist 템플릿   docs/ 그림

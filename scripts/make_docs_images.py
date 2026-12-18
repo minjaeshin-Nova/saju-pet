@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_sprite import CELL, BRANCH_ANIMAL, ELEMENT_PALETTES, recolor
 
 ROOT = Path(__file__).resolve().parent.parent
-S = 3
+S = 4
 
 
 def cell(sheet: Image.Image, row: int, col: int) -> Image.Image:
