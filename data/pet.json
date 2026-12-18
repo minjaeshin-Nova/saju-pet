@@ -1,5 +1,5 @@
 {
-  "_doc": "펫 설정. 빈 항목은 기본값. character: auto(엔진이 쓴 out/profile.json의 일주 동물 + 일간 오행 색, data/sprites/<동물>.png + palettes.json) | dragon·rat… 동물 이름(火색 그대로) | pixel-agent(확장 옷 합성, outfit 사용). hourNotes: 시진이 바뀔 때 좋음·주의 시간대면 한 줄. outfit 값은 확장 wardrobe 폴더의 파일 이름(hair: short·long·bob·spiky…, top: tshirt·turtleneck…, pants: jeans·shorts…, full: dress·business_suit…). palettes는 wardrobe.json의 팔레트 이름. 말 걸기: 펫 ⌥클릭·더블클릭 또는 메뉴, ask.py가 claude -p 호출. 소리로 말하기는 메뉴에서 켜고 끔(say -v speakVoice). answerStyle: plain(쉬운 말, 기본) | saju(간지·십신 용어 사용).",
+  "_doc": "펫 설정. 빈 항목은 기본값. character: auto(엔진이 쓴 out/profile.json의 일주 동물 + 일간 오행 색, data/sprites/<동물>.png + tints.json) | dragon·rat… 동물 이름(원래 색 그대로) | pixel-agent(확장 옷 합성, outfit 사용). size: 펫 높이(pt, 기본 128). hourNotes: 시진이 바뀔 때 좋음·주의 시간대면 한 줄. outfit 값은 확장 wardrobe 폴더의 파일 이름(hair: short·long·bob·spiky…, top: tshirt·turtleneck…, pants: jeans·shorts…, full: dress·business_suit…). palettes는 wardrobe.json의 팔레트 이름. 말 걸기: 펫 ⌥클릭·더블클릭 또는 메뉴, ask.py가 claude -p 호출. 소리로 말하기는 메뉴에서 켜고 끔(say -v speakVoice). answerStyle: plain(쉬운 말, 기본) | saju(간지·십신 용어 사용).",
   "character": "auto",
   "spriteRoot": null,
   "outfit": {
@@ -15,7 +15,7 @@
     "hat": null,
     "palettes": {}
   },
-  "scale": 4,
+  "size": 128,
   "fps": 8,
   "anchor": "bottom",
   "screen": "main",

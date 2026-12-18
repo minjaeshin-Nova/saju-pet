@@ -36,7 +36,8 @@ struct PetConfig: Codable {
     var character = "auto"         // auto(일주 동물+일간 색) | dragon 등 동물 이름 | pixel-agent | 절대 경로
     var spriteRoot: String? = nil
     var outfit = Outfit()
-    var scale = 4
+    var size = 128                 // 펫 높이(pt). 0이면 scale×칸
+    var scale = 4                  // size 가 0일 때만: 도트 배율
     var fps = 8.0
     var anchor = "bottom"          // bottom | top | free
     var screen = "main"            // main | 0,1,...
@@ -65,6 +66,7 @@ struct PetConfig: Codable {
         character = try c.decodeIfPresent(String.self, forKey: .character) ?? character
         spriteRoot = try c.decodeIfPresent(String.self, forKey: .spriteRoot)
         outfit = try c.decodeIfPresent(Outfit.self, forKey: .outfit) ?? outfit
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? size
         scale = try c.decodeIfPresent(Int.self, forKey: .scale) ?? scale
         fps = try c.decodeIfPresent(Double.self, forKey: .fps) ?? fps
         anchor = try c.decodeIfPresent(String.self, forKey: .anchor) ?? anchor

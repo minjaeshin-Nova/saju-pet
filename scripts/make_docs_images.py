@@ -1,34 +1,82 @@
-"""README·안내 페이지용 그림: docs/animals-strip.png(12종 앞모습 서기), docs/colors-strip.png(용 × 오행 5색), docs/walk-strip.png(용 옆 걷기 3프레임)."""
+"""README·안내 페이지용 그림. 앱(Sprite.swift)과 같은 식으로 그림 한 장에 오행 색을 입히고 자세를 만든다.
+docs/animals-strip.png(12종 서기) · colors-strip.png(용 × 오행 5색) · walk-strip.png(용 걷기 3프레임) · sprite-zoo.png(12종 × 5색)."""
 from __future__ import annotations
-import sys
+import colorsys, json, math, sys
 from pathlib import Path
-from PIL import Image
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_sprite import CELL, BRANCH_ANIMAL, ELEMENT_PALETTES, recolor
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-S = 4
+SPR = ROOT / "data/sprites"
+ANIMALS = ["rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "goat", "monkey", "rooster", "dog", "pig"]
+ELEMENTS = ["wood", "fire", "earth", "metal", "water"]
+S = 128          # 칸(pt)
 
 
-def cell(sheet: Image.Image, row: int, col: int) -> Image.Image:
-    return sheet.crop((col * CELL, row * CELL, col * CELL + CELL, row * CELL + CELL)).resize((CELL * S, CELL * S), Image.NEAREST)
+def _wrap(d: float) -> float:
+    x = d % 1.0
+    return x - 1.0 if x > 0.5 else x
+
+
+def tint(im: Image.Image, element: str, T: dict) -> Image.Image:
+    """Sprite.swift tinted() 와 같은 식: 주조색 → 목표 hue, 나머지는 차이×spread."""
+    e = T["elements"][element]; min_sat = T.get("minSat", 0.12); spread = T.get("spread", 0.3)
+    im = im.convert("RGBA"); px = im.load(); w, h = im.size
+    hls = {}; bins = [0.0] * 24
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0: continue
+            hh, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            if s < min_sat: continue
+            wgt = s * a / 255; bins[min(23, int(hh * 24))] += wgt; hls[(x, y)] = (hh, l, s, wgt)
+    if not hls: return im
+    k = max(range(24), key=lambda i: bins[i]); center = (k + 0.5) / 24
+    sx = sy = 0.0
+    for hh, _, _, wgt in hls.values():
+        if abs(_wrap(hh - center)) <= 1 / 24: sx += wgt * math.cos(hh * 2 * math.pi); sy += wgt * math.sin(hh * 2 * math.pi)
+    dom = (math.atan2(sy, sx) / (2 * math.pi)) % 1.0
+    for (x, y), (hh, l, s, _) in hls.items():
+        h2 = (e["hue"] / 360 + _wrap(hh - dom) * spread) % 1.0
+        r2, g2, b2 = colorsys.hls_to_rgb(h2, min(1, max(0, l + e.get("light", 0))), min(1, s * e.get("sat", 1)))
+        px[x, y] = (int(r2 * 255 + 0.5), int(g2 * 255 + 0.5), int(b2 * 255 + 0.5), px[x, y][3])
+    return im
+
+
+def pose(im: Image.Image, rot: float = 0, sx: float = 1, sy: float = 1, dy: float = 0, flip: bool = False) -> Image.Image:
+    """앱 expand() 의 한 칸: 발밑 그림자 + 0.86 배 그림을 바닥 6% 위에, 기울임·눌림·띄움."""
+    cell = max(im.size); k = 0.86
+    out = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
+    sh = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse((cell * 0.20, cell * (1 - 0.035 - 0.07), cell * 0.80, cell * (1 - 0.035)), fill=(0, 0, 0, 41))
+    out.alpha_composite(sh)
+    body = im.resize((round(im.width * k * sx), round(im.height * k * sy)), Image.LANCZOS)
+    if rot: body = body.rotate(rot, resample=Image.BICUBIC, expand=True, center=(body.width / 2, body.height))
+    layer = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
+    bx = round((cell - body.width) / 2); by = round(cell * (1 - 0.06 - dy) - body.height)
+    layer.alpha_composite(body, (bx, by))
+    if flip: layer = layer.transpose(Image.FLIP_LEFT_RIGHT)
+    out.alpha_composite(layer)
+    return out.resize((S, S), Image.LANCZOS)
 
 
 def main() -> int:
     docs = ROOT / "docs"; docs.mkdir(exist_ok=True)
-    sheets = {a: Image.open(ROOT / "data/sprites" / f"{a}.png").convert("RGBA") for a in BRANCH_ANIMAL.values() if (ROOT / "data/sprites" / f"{a}.png").exists()}
-    order = [a for a in BRANCH_ANIMAL.values() if a in sheets]
-    strip = Image.new("RGBA", (CELL * S * len(order), CELL * S), (0, 0, 0, 0))
-    for i, a in enumerate(order): strip.alpha_composite(cell(sheets[a], 0, 1), (i * CELL * S, 0))
+    T = json.loads((SPR / "tints.json").read_text())
+    src = {a: Image.open(SPR / f"{a}.png").convert("RGBA") for a in ANIMALS}
+    strip = Image.new("RGBA", (S * len(ANIMALS), S), (0, 0, 0, 0))
+    for i, a in enumerate(ANIMALS): strip.alpha_composite(pose(src[a]), (i * S, 0))
     strip.save(docs / "animals-strip.png")
-    els = list(ELEMENT_PALETTES)
-    colors = Image.new("RGBA", (CELL * S * len(els), CELL * S), (0, 0, 0, 0))
-    for j, el in enumerate(els): colors.alpha_composite(cell(recolor(sheets["dragon"], el), 0, 1), (j * CELL * S, 0))
+    colors = Image.new("RGBA", (S * len(ELEMENTS), S), (0, 0, 0, 0))
+    for j, el in enumerate(ELEMENTS): colors.alpha_composite(pose(tint(src["dragon"].copy(), el, T)), (j * S, 0))
     colors.save(docs / "colors-strip.png")
-    walk = Image.new("RGBA", (CELL * S * 3, CELL * S), (0, 0, 0, 0))
-    for i, col in enumerate((0, 1, 2)): walk.alpha_composite(cell(sheets["dragon"], 2, col), (i * CELL * S, 0))
+    walk = Image.new("RGBA", (S * 3, S), (0, 0, 0, 0))
+    for i, (rot, dy) in enumerate(((6, 0.025), (0, 0), (-6, 0.025))): walk.alpha_composite(pose(src["dragon"], rot=rot, dy=dy, flip=True), (i * S, 0))
     walk.save(docs / "walk-strip.png")
-    print("wrote", len(order), "animals;", strip.size, colors.size, walk.size)
+    zoo = Image.new("RGBA", (S * len(ANIMALS), S * len(ELEMENTS)), (250, 250, 250, 255))
+    for j, el in enumerate(ELEMENTS):
+        for i, a in enumerate(ANIMALS): zoo.alpha_composite(pose(tint(src[a].copy(), el, T)), (i * S, j * S))
+    zoo.save(docs / "sprite-zoo.png")
+    print("wrote", strip.size, colors.size, walk.size, zoo.size)
     return 0
 
 

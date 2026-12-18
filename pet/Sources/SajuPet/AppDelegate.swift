@@ -25,7 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     var cardShowing = false
     var sigSources: [DispatchSourceSignal] = []
 
-    var petSize: NSSize { NSSize(width: sheet.cell.w * config.scale, height: sheet.cell.h * config.scale) }
+    var petSize: NSSize {
+        if config.size > 0 { let k = Double(config.size) / Double(sheet.cell.h); return NSSize(width: (Double(sheet.cell.w) * k).rounded(), height: Double(config.size)) }
+        return NSSize(width: sheet.cell.w * config.scale, height: sheet.cell.h * config.scale)
+    }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         try? FileManager.default.createDirectory(atPath: Paths.out, withIntermediateDirectories: true)
@@ -36,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         if args.contains("--dump-sprite") {
             sheet.dump(to: Paths.out + "/sprite-debug.png"); Log.write("dump: out/sprite-debug.png"); exit(0)
         }
-        Log.write("start pid=\(getpid()) character=\(sheet.name) cell=\(sheet.cell) scale=\(config.scale) fps=\(config.fps) anchor=\(config.anchor) fallback=\(sheet.isFallback)")
+        Log.write("start pid=\(getpid()) character=\(sheet.name) cell=\(sheet.cell) size=\(petSize) fps=\(config.fps) anchor=\(config.anchor) fallback=\(sheet.isFallback)")
         setupWindow(); setupStatusItem(); setupSignals()
         walker = Walker(config: config); walker.startIdle()
         engine = EngineRunner(config: config)
@@ -113,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         window = PetWindow(size: petSize)
         view = PetView(frame: NSRect(origin: .zero, size: petSize)); view.delegate = self
         window.contentView = view
-        view.show(sheet.frame(.down, 1))
+        view.setSmooth(sheet.smooth); view.show(sheet.frame(.down, 1))
         placeInitial()
         window.orderFrontRegardless()
     }
@@ -166,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         let old = (profile?.animal, profile?.element)
         profile = Profile.load()
         if (profile?.animal, profile?.element) != old {
-            sheet = SpriteSheet.build(config: config, profile: profile)
+            sheet = SpriteSheet.build(config: config, profile: profile); view.setSmooth(sheet.smooth)
             window.setContentSize(petSize); view.frame = NSRect(origin: .zero, size: petSize); placeInitial()
             askPanel.placeholder = "\(animalKo)에게 물어보기 · Enter 전송 · Esc 닫기"
             Log.write("profile: 외형 갱신 \(profile?.title ?? "-")")
@@ -398,11 +401,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
     func writeDefaultConfig() {
         let s = """
         {
-          "_doc": "펫 설정. 빈 항목은 기본값. character: dragon | pixel-agent | data/sprites/<이름>.png 의 이름.",
+          "_doc": "펫 설정. 빈 항목은 기본값. character: auto(일주 동물+일간 오행 색) | dragon 등 동물 이름(원래 색) | pixel-agent. size: 펫 높이(pt).",
           "character": "auto",
           "spriteRoot": null,
           "outfit": {"body": "flat", "eyes": "plain", "eyeRows": "bottom", "hair": "short", "top": "tshirt", "pants": "jeans", "shoes": "sneakers", "full": null, "jacket": null, "hat": null, "palettes": {}},
-          "scale": 4, "fps": 8, "anchor": "bottom", "screen": "main",
+          "size": 128, "fps": 8, "anchor": "bottom", "screen": "main",
           "walkSpeed": 40, "idleSec": [2, 12], "walkSec": [3, 10],
           "bubbleIntervalMin": 90, "oneLinerSec": 12, "cardSec": 60, "bubbleMaxWidth": 320,
           "quietHours": [{"from": "22:00", "to": "08:00"}],
@@ -442,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PetViewDelegate, NSMen
         let img = NSImage(size: union.size)
         img.lockFocus()
         NSColor(calibratedWhite: 0.92, alpha: 1).setFill(); NSRect(origin: .zero, size: union.size).fill()
-        NSGraphicsContext.current?.imageInterpolation = .none
+        NSGraphicsContext.current?.imageInterpolation = sheet.smooth ? .high : .none
         let frame = sheet.frame(walker.dir, walker.col)
         NSImage(cgImage: frame, size: petSize).draw(in: NSRect(x: petF.minX - union.minX, y: petF.minY - union.minY, width: petSize.width, height: petSize.height))
         if let rep = bubbleRep {

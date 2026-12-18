@@ -38,6 +38,8 @@ final class PetView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func show(_ img: CGImage) { layer?.contents = img }
+    /// 매끈한 그림은 보간, 도트는 nearest
+    func setSmooth(_ on: Bool) { layer?.magnificationFilter = on ? .linear : .nearest; layer?.minificationFilter = on ? .trilinear : .nearest }
 
     override func mouseDown(with e: NSEvent) {
         downPoint = NSEvent.mouseLocation; downOrigin = window?.frame.origin ?? .zero; dragging = false

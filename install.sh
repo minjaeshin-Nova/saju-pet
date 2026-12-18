@@ -32,7 +32,6 @@ say "3/5 Swift 빌드"
 
 say "4/5 동물 스프라이트·자가검증"
 mkdir -p "$ROOT/out" "$ROOT/data/sprites"
-ls "$ROOT/data/sprites"/*.png >/dev/null 2>&1 || "$ROOT/.venv/bin/python" "$ROOT/scripts/make_sprite.py" --all >/dev/null
 "$ROOT/.venv/bin/python" "$ROOT/scripts/qc_manseryeok.py" --n 300 | tail -1
 if [ -f "$ROOT/data/natal.json" ]; then
   chmod 600 "$ROOT/data/natal.json"
